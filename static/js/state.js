@@ -14,7 +14,7 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
   try {
     response = await fetch(path, { method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
       body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
-  } catch { throw new Error('連不到 DarkArts 的程式，請確認黑色視窗還開著。'); }
+  } catch { throw new Error('連不到 Anima StoryBoard 的程式，請確認黑色視窗還開著。'); }
   const text = await response.text();
   let data;
   try { data = JSON.parse(text); } catch { data = {}; }

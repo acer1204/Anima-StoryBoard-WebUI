@@ -1,4 +1,4 @@
-# Anima StoryBoard（DarkArts 生圖）
+# Anima StoryBoard
 
 用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」，畫 Anima 模型的圖。介面是繁體中文。
 

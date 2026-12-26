@@ -28,14 +28,14 @@ def main() -> int:
     options = args.parse_args()
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", options.port)) == 0:
-            print(f"連接埠 {options.port} 已經有程式在用。DarkArts 可能已經開著：http://127.0.0.1:{options.port}")
+            print(f"連接埠 {options.port} 已經有程式在用。Anima StoryBoard 可能已經開著：http://127.0.0.1:{options.port}")
             if options.open:
                 webbrowser.open(f"http://127.0.0.1:{options.port}")
             return 1
     data = Path(options.data)
     app = App(config, data if data.is_absolute() else ROOT / data)
     address = f"http://127.0.0.1:{options.port}"
-    print(f"DarkArts 生圖 {VERSION}\n網址：{address}\nComfyUI：{config['comfy_url']}\n關閉這個視窗就會停止。", flush=True)
+    print(f"Anima StoryBoard {VERSION}\n網址：{address}\nComfyUI：{config['comfy_url']}\n關閉這個視窗就會停止。", flush=True)
     if options.open:
         threading.Timer(1.2, webbrowser.open, (address,)).start()
     web.run_app(app.web(), host=options.host, port=options.port, print=None, access_log=None)

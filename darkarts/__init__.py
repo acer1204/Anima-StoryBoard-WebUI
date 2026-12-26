@@ -1,4 +1,4 @@
-"""DarkArts WebUI: a small web page that drives the ComfyUI workflow "DaSiWa DarkArts C-TI2I"."""
+"""Anima StoryBoard: a small web page that drives the ComfyUI workflow "DaSiWa DarkArts C-TI2I"."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

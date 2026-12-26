@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title DarkArts
+title Anima StoryBoard
 if not exist ".venv\Scripts\python.exe" (
   echo First start: preparing its own Python environment...
   py -3.11 -m venv .venv || python -m venv .venv

@@ -26,7 +26,7 @@ textarea{resize:vertical;line-height:1.5}
 .field{display:flex;flex-direction:column;gap:5px}.field>span,.title{font-size:14px;font-weight:600}
 
 .top{display:flex;align-items:center;gap:24px;padding:0 20px;height:54px;border-bottom:1px solid var(--line);flex:none}
-.brand{font-size:17px;letter-spacing:.02em;color:var(--gold)}
+.brand{font-size:17px;white-space:nowrap;letter-spacing:.02em;color:var(--gold)}
 #tabs{display:flex;gap:2px;height:100%;overflow-x:auto}
 #tabs a{display:flex;align-items:center;padding:0 16px;color:var(--dim);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
 #tabs a:hover{color:var(--text)}#tabs a[aria-current]{color:var(--text);border-color:var(--gold)}
