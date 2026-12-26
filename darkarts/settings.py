@@ -14,6 +14,7 @@ NAMES = {"model": "模型", "clip": "文字編碼器", "clip_type": "編碼器�
 NUMBERS = {"steps": (1, 200), "cfg": (0, 30), "refine": (0.01, 1), "refine_scale": (1, 4), "rtx_scale": (1, 4),
            "i2i_strength": (0.01, 1), "compression": (0, 100)}
 WHOLE = {"steps", "compression"}
+FILES = ("model", "clip", "vae", "upmodel_name")
 
 
 class Bad(Exception):
@@ -38,14 +39,14 @@ def installed(name: str, offered: list[str]) -> str | None:
     """The same file may be in another folder. Nothing is known while ComfyUI is away, so the name is kept then."""
     if not offered or name in offered:
         return name
-    tail = name.split("\\")[-1].lower()
+    tail = re.split(r"[\\/]", name)[-1].lower()
     return next((o for o in offered if re.split(r"[\\/]", o)[-1].lower() == tail), None)
 
 
 def defaults(options: dict[str, list[str]]) -> tuple[dict[str, Any], dict[str, Any]]:
     """The author's values, and what the page starts with."""
     author = copy.deepcopy(DEFAULTS)
-    for key in ("model", "clip", "vae", "upmodel_name"):
+    for key in FILES:
         author[key] = installed(author[key], options.get(key, [])) or author[key]
     start = {**copy.deepcopy(author), **copy.deepcopy(START)}
     start["model"] = installed(START["model"], options.get("model", []))
@@ -86,15 +87,18 @@ def clean(raw: Any, options: dict[str, list[str]]) -> dict[str, Any]:
         elif isinstance(default, str):
             value = text(value)
         s[key] = value
+    for key in FILES:
+        s[key] = installed(s[key], options.get(key, [])) or s[key]
     for key, name in NAMES.items():
         if s[key] not in options.get(key, []):
             raise Bad(f"找不到{name}「{s[key] or '（空白）'}」。請到「設定」重新選一個。")
     size = s["image_size"]
     s["image_size"] = [int(number(x, 1, 100000, "參考圖大小")) for x in size] if isinstance(size, list) and len(size) == 2 else None
     s["loras"] = [lora_row(r) for r in (raw.get("loras") or [])]
-    installed = set(options.get("lora", []))
+    offered = options.get("lora", [])
     for row in s["loras"]:
-        if row["on"] and row["lora"] not in installed:
+        row["lora"] = installed(row["lora"], offered) or row["lora"]
+        if row["on"] and row["lora"] not in offered:
             raise Bad(f"找不到 LoRA「{row['lora']}」，請先移除或換一個。")
     try:
         seed = int(str(s["seed"]).strip() or 0)

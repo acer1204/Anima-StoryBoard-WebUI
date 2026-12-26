@@ -1,6 +1,6 @@
 // LoRA page: the user's own menu, and every installed file.
 import { h, fill, icon, toast, fail, dialog, ask, askText, slider, toggle } from './ui.js';
-import { S, D, api, lora, addLora, dropLora, fromFile, emit } from './state.js';
+import { S, D, api, lora, addLora, dropLora, fromFile, emit, load } from './state.js';
 
 const view = { tab: 'menu', group: '', search: '' };
 let blur = localStorage.getItem('darkarts.blur') !== '0';
@@ -137,6 +137,21 @@ async function editGroups() {
   dialog('分類', body);
 }
 
+let reading = false;
+export const refreshButton = text => h('button', { type: 'button', class: 'refresh', disabled: reading, onclick: async e => {
+  const button = e.currentTarget;
+  reading = button.disabled = true;
+  button.lastChild.textContent = '讀取中…';
+  try {
+    const found = await api('/api/refresh', { method: 'POST', body: {} });
+    await load(false);
+    toast(found.new.length ? `找到 ${found.new.length} 個新的：${found.new.slice(0, 3).join('、')}${found.new.length > 3 ? '…' : ''}`
+      : `沒有新的檔案（${found.loras} 個 LoRA、${found.models} 個模型）。這裡只列 Anima 的檔案：放在名稱有 anima 的資料夾，或在 LoRA Manager 標示為 Anima`);
+  } catch (error) { fail(error); }
+  reading = false;
+  emit('redraw');
+} }, icon('again'), reading ? '讀取中…' : text);
+
 function cards(inDialog) {
   if (!D.menu.groups.includes(view.group)) view.group = '';
   const box = h('div', { class: 'cards' });
@@ -158,6 +173,7 @@ function cards(inDialog) {
   return [h('div', { class: 'bar' }, h('div', { class: 'segments' }, tab('menu', '我的選單'), tab('files', '所有檔案')),
     h('input', { type: 'search', placeholder: '搜尋', 'aria-label': '搜尋 LoRA', value: view.search, oninput: e => { view.search = e.target.value; draw(); } }),
     h('span', { class: 'grow' }), toggle('模糊成人預覽圖', blur, v => { blur = v; localStorage.setItem('darkarts.blur', v ? '1' : '0'); emit('redraw'); }),
+    refreshButton('重新整理'),
     !inDialog && h('button', { type: 'button', onclick: editGroups }, '管理分類'),
     h('button', { type: 'button', class: inDialog ? '' : 'primary', onclick: () => editItem({ lora: '', name: '', weight: 1, trigger: '', group: view.group }) }, icon('plus'), '新增')),
   view.tab === 'menu' && D.menu.groups.length > 0 && h('div', { class: 'chips' }, ['', ...D.menu.groups].map(g =>

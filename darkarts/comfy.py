@@ -41,9 +41,9 @@ class Comfy:
         if self.session:
             await self.session.close()
 
-    async def get(self, path: str) -> Any:
+    async def get(self, path: str, seconds: float = 30) -> Any:
         try:
-            async with self.session.get(self.url + path) as r:
+            async with self.session.get(self.url + path, timeout=aiohttp.ClientTimeout(total=seconds, connect=4)) as r:
                 if r.status != 200:
                     raise ComfyError(f"ComfyUI 回應 {r.status}")
                 return await r.json(content_type=None)

@@ -184,6 +184,11 @@ class Checks(unittest.TestCase):
         self.assertEqual(settings.clean(settings.defaults(offered)[1], offered)["loras"][0]["weight"], 0.6)
         self.assertEqual(graph.DEFAULTS["loras"], [])
 
+    def test_moved_files(self):
+        options = {**self.OPTIONS, "lora": ["Anima\\new\\x.safetensors"], "model": ["other\\" + graph.DEFAULTS["model"].split("\\")[-1]]}
+        s = settings.clean({"loras": [{"lora": "Anima\\old\\X.safetensors"}]}, options)
+        self.assertEqual((s["loras"][0]["lora"], s["model"]), (options["lora"][0], options["model"][0]))
+
     def test_refusals(self):
         for raw in ({"steps": 0}, {"cfg": "x"}, {"cfg": float("nan")}, {"model": "no"}, {"i2i": True}, {"pass1": False}, {"seed": "-1"},
                     {"prefix": "../x"}, {"prefix": "C:/x"}, {"loras": [{"lora": "gone"}]}, {"loras": [{"lora": "A\\b.safetensors", "weight": 9}]}):

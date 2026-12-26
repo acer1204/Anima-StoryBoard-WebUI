@@ -387,8 +387,12 @@ class App:
             "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]})
 
     async def refresh(self, _: web.Request) -> web.Response:
+        before = {m["name"] for m in self.catalog.models + self.catalog.loras}
+        await self.catalog.rescan()
         await self.catalog.load(force=True)
-        return web.json_response({"models": len(self.catalog.models), "loras": len(self.catalog.loras)})
+        await self.tell("reload")
+        return web.json_response({"new": [m["title"] for m in self.catalog.models + self.catalog.loras if m["name"] not in before],
+                                  "models": len(self.catalog.models), "loras": len(self.catalog.loras)})
 
     async def library(self, _: web.Request) -> web.Response:
         await self.catalog.load()

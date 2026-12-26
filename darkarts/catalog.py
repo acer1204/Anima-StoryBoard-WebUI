@@ -78,6 +78,15 @@ class Catalog:
             options["vae"] = only(options["vae"], r"qwen_image_vae|wan_?2\.1_vae")
             self.previews, self.library, self.options = previews, library, options
 
+    async def rescan(self) -> None:
+        """Lets LoRA Manager look for new files first, so that they come with name, picture and trigger words."""
+        async def one(kind: str) -> None:
+            try:
+                await self.comfy.get(f"/api/lm/{kind}/scan", 120)
+            except Exception:
+                pass     # it is optional; the file lists are read from ComfyUI itself
+        await asyncio.gather(one("loras"), one("checkpoints"))
+
     async def _library(self) -> dict[str, Any]:
         try:
             return (await self.comfy.get("/dasiwa/wildcard-preset-prompt-builder/library")).get("categories") or {}

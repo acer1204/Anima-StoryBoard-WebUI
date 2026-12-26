@@ -39,14 +39,24 @@ export function apply(settings, first = false) {
   for (const key of Object.keys(S)) delete S[key];
   Object.assign(S, structuredClone(D.defaults), structuredClone(known), first ? {} : { autosave });
   S.builder = { ...structuredClone(D.defaults.builder), ...S.builder };
+  find();
   save();
+}
+
+// A file that was moved to another folder is found again by its name.
+const tail = name => name.split(/[\\/]/).pop().toLowerCase();
+const moved = (name, files) => files.includes(name) ? name : files.find(f => tail(f) === tail(name)) || name;
+function find() {
+  const files = D.loras.map(l => l.name);
+  for (const row of S.loras) row.lora = moved(row.lora, files);
+  for (const key of ['model', 'clip', 'vae', 'upmodel_name']) S[key] = moved(S[key], D.options[key] || []);
 }
 
 export async function load(first) {
   const data = await api('/api/init');
   const { jobs, recent, online, ...lists } = data;
   Object.assign(D, lists);
-  if (!first) return;      // later on, jobs and pictures come over the websocket only: this answer may be older
+  if (!first) { find(); return; }      // later on, jobs and pictures come over the websocket only: this answer may be older
   live.online = online;
   live.jobs = new Map(jobs.map(j => [j.id, j]));
   live.recent = recent;
