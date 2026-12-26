@@ -1,11 +1,10 @@
 // LoRA page: the user's own menu, and every installed file.
 import { h, fill, icon, toast, fail, dialog, ask, askText, slider, toggle } from './ui.js';
-import { S, D, api, lora, addLora, dropLora, fromFile, family, familyName, emit } from './state.js';
+import { S, D, api, lora, addLora, dropLora, fromFile, emit } from './state.js';
 
-const view = { tab: 'menu', group: '', search: '', all: false };
+const view = { tab: 'menu', group: '', search: '' };
 let blur = localStorage.getItem('darkarts.blur') !== '0';
 
-export const fits = file => !file || file.family === 'other' || family() === 'other' ? file?.family !== 'other' || !file.base : file.family === family();
 export const picture = (kind, item) => item?.preview
   ? h('div', { class: 'pic' + (item.adult && blur ? ' blur' : '') }, media(`/api/preview?kind=${kind}&name=${encodeURIComponent(item.name)}`))
   : h('div', { class: 'pic none' }, (item?.label || '?').slice(0, 2));
@@ -80,15 +79,12 @@ function pickFile(done) {
   const search = h('input', { type: 'search', placeholder: '搜尋檔名', oninput: () => draw() });
   const draw = () => {
     const words = search.value.toLowerCase();
-    fill(list, ...sorted(D.loras).filter(l => `${l.name} ${l.title}`.toLowerCase().includes(words)).map(l =>
-      h('button', { type: 'button', class: 'file', onclick: () => { done(l); d.close(); } }, picture('l', l), h('span', {}, h('b', {}, l.title), h('small', {}, l.name)), tag(l))));
+    fill(list, ...D.loras.filter(l => `${l.name} ${l.title}`.toLowerCase().includes(words)).map(l =>
+      h('button', { type: 'button', class: 'file', onclick: () => { done(l); d.close(); } }, picture('l', l), h('span', {}, h('b', {}, l.title), h('small', {}, l.name)))));
   };
   draw();
   const d = dialog('選擇 LoRA 檔案', [search, list]);
 }
-
-const tag = file => file && !fits(file) ? h('em', { class: 'warn' }, `${file.base || '其他'} 用`) : null;
-const sorted = files => [...files].sort((a, b) => Number(fits(b)) - Number(fits(a)));
 
 function useButton(item) {
   const used = S.loras.some(r => r.lora === item.lora);
@@ -100,17 +96,17 @@ function useButton(item) {
 
 function menuCard(item) {
   const file = lora(item.lora);
-  return h('article', { class: 'card' + (file && fits(file) ? '' : ' off') }, picture('l', file || { label: '?' }),
+  return h('article', { class: 'card' + (file ? '' : ' off') }, picture('l', file || { label: '?' }),
     h('div', { class: 'card-body' }, h('b', { title: item.lora }, item.name), h('p', { class: 'words', title: item.trigger }, item.trigger || '沒有觸發詞'),
-      h('small', {}, `強度 ${item.weight}`, item.note && ` · ${item.note}`), !file ? h('em', { class: 'warn' }, '找不到檔案') : tag(file)),
+      h('small', {}, `強度 ${item.weight}`, item.note && ` · ${item.note}`), !file && h('em', { class: 'warn' }, '找不到檔案')),
     h('div', { class: 'row' }, useButton(item), h('button', { type: 'button', class: 'icon-button', 'aria-label': `編輯 ${item.name}`, onclick: () => editItem(item) }, icon('edit'))));
 }
 
 function fileCard(file) {
   const known = D.menu.items.some(i => i.lora === file.name);
-  return h('article', { class: 'card' + (fits(file) ? '' : ' off') }, picture('l', file),
+  return h('article', { class: 'card' }, picture('l', file),
     h('div', { class: 'card-body' }, h('b', { title: file.name }, file.title), h('p', { class: 'words', title: file.words.join('\n') }, file.words[0] || '沒有觸發詞資料'),
-      h('small', {}, file.name.replaceAll('\\', '/').replace(/\.\w+$/, '')), tag(file)),
+      h('small', {}, file.name.replaceAll('\\', '/').replace(/\.\w+$/, ''))),
     h('div', { class: 'row' }, useButton(fromFile(file)),
       h('button', { type: 'button', disabled: known, onclick: () => editItem(fromFile(file)) }, known ? '在選單裡' : '存到選單')));
 }
@@ -148,14 +144,13 @@ function cards(inDialog) {
     const words = view.search.toLowerCase();
     if (view.tab === 'menu') {
       const items = D.menu.items.filter(i => (!view.group || i.group === view.group) && `${i.name} ${i.trigger} ${i.lora} ${i.note}`.toLowerCase().includes(words));
-      fill(box, ...items.sort((a, b) => Number(fits(lora(b.lora))) - Number(fits(lora(a.lora)))).map(menuCard));
+      fill(box, ...items.map(menuCard));
       if (!items.length) box.append(h('div', { class: 'empty' }, h('p', {}, D.menu.items.length ? '沒有符合的項目。' : '選單還是空的。把常用的 LoRA 存進來，以後點一下就能用，觸發詞和強度都會自動帶入。'),
         !D.menu.items.length && h('button', { type: 'button', class: 'primary', onclick: () => { view.tab = 'files'; emit('redraw'); } }, '從已安裝的檔案挑')));
     } else {
-      const files = D.loras.filter(l => (view.all || fits(l)) && `${l.name} ${l.title} ${l.words.join(' ')}`.toLowerCase().includes(words));
-      fill(box, ...sorted(files).map(fileCard));
-      const hidden = D.loras.filter(l => !fits(l)).length;
-      if (hidden && !view.all) box.append(h('div', { class: 'empty' }, h('p', {}, `另外 ${hidden} 個 LoRA 是給別種模型用的，沒有顯示。`), h('button', { type: 'button', onclick: () => { view.all = true; emit('redraw'); } }, '全部顯示')));
+      const files = D.loras.filter(l => `${l.name} ${l.title} ${l.words.join(' ')}`.toLowerCase().includes(words));
+      fill(box, ...files.map(fileCard));
+      if (!files.length) box.append(h('p', { class: 'muted' }, '沒有符合的 Anima LoRA。'));
     }
   };
   draw();
@@ -175,5 +170,5 @@ export const page = () => h('div', { class: 'sheet' }, cards(false));
 export function chooser(onRedraw) {
   const body = h('div', { class: 'chooser' }, cards(true));
   const off = onRedraw(() => { const top = body.parentElement?.scrollTop; fill(body, ...cards(true).filter(Boolean)); if (body.parentElement) body.parentElement.scrollTop = top; });
-  dialog(`加入 LoRA${familyName(family()) ? `（${familyName(family())}）` : ''}`, body, { wide: true, onclose: off });
+  dialog('加入 LoRA', body, { wide: true, onclose: off });
 }

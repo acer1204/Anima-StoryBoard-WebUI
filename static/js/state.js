@@ -1,6 +1,6 @@
 // The page's data: settings (kept in this browser) and what the server knows.
 export const S = {};
-export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, families: {}, presets: [], notes: {}, defaults: {} };
+export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, presets: [], notes: {}, defaults: {} };
 export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
 
 const KEY = 'darkarts.settings';
@@ -50,7 +50,9 @@ export async function load(first) {
   live.jobs = new Map(jobs.map(j => [j.id, j]));
   live.recent = recent;
   live.last = recent[0] || null;
-  apply(stored(), true);
+  const old = stored();
+  if (old.clip_type === 'krea2') for (const k of ['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler']) delete old[k];   // up to v1.01.00 Krea 2 could be chosen
+  apply(old, true);
   dirty = false;
 }
 function stored() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
@@ -66,8 +68,6 @@ window.addEventListener('storage', e => {
 
 export const model = name => D.models.find(m => m.name === name);
 export const lora = name => D.loras.find(l => l.name === name);
-export const family = () => model(S.model)?.family || 'other';
-export const familyName = key => D.families[key]?.name || '';
 
 // ---- picture size: the same calculation as the workflow's node (32-pixel steps)
 export const RATIOS = { '1:1 - Square': [1, 1], '2:3 - Classic': [2, 3], '3:4 - Photo': [3, 4], '5:8 - Tall': [5, 8], '9:16 - Social': [9, 16], '9:21 - Cinema': [9, 21], CUSTOM: [16, 9] };
@@ -106,25 +106,19 @@ export function addLora(item) {
 export const dropLora = name => { S.loras = S.loras.filter(r => r.lora !== name); save(); };
 export const fromFile = l => ({ lora: l.name, name: l.title, weight: 1, trigger: l.words[0] || '', passes: [true, true, true] });
 
-// ---- changing the model also changes the files that belong to it
+// ---- a model brings the settings that were remembered for it
 export function useModel(name) {
-  const before = structuredClone(Object.fromEntries(['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler'].map(k => [k, S[k]])));
-  const beforeStyle = S.builder.style;
-  const next = model(name);
-  const defaults = D.families[next?.family];
+  const keys = ['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler'];
+  const before = structuredClone(Object.fromEntries(keys.map(k => [k, S[k]])));
   const changes = { model: name };
-  if (defaults) S.builder.style = defaults.style;
-  let text = `已換成 ${next?.label || name}`;
+  let text = `已換成 ${model(name)?.label || name}`;
   if (D.notes[name]) {
     Object.assign(changes, D.notes[name]);
-    text += '，並套用你記住的設定';
-  } else if (name === D.defaults.model) {
-    for (const k of Object.keys(before)) changes[k] = D.defaults[k];
-  } else if (defaults && next.family !== model(before.model)?.family) {
-    for (const k of ['clip', 'clip_type', 'vae', 'steps', 'cfg']) if (defaults[k]) changes[k] = defaults[k];
-    text += `，編碼器、步數（${defaults.steps}）和 CFG（${defaults.cfg}）也一起換了`;
-    if (next.family === 'krea2' && !next.turbo) text += '。檔名看不出是不是 Turbo 版；如果是 RAW 版，請改成 50 步、CFG 3.5';
-  } else if (!defaults) text += '。這個工作流不一定能用這種模型，編碼器和 VAE 要自己選';
+    text += `，並套用這個模型記住的設定（${changes.steps} 步、CFG ${changes.cfg}）`;
+  } else if (name === D.defaults.model || D.notes[before.model]) {   // the other model's own values do not stay behind
+    for (const k of keys.slice(1)) changes[k] = D.defaults[k];
+    text += `，步數和 CFG 用作者預設（${changes.steps} 步、CFG ${changes.cfg}）`;
+  }
   set(changes);
-  return { text, undo: () => { S.builder.style = beforeStyle; set(before); emit('redraw'); } };
+  return { text, undo: () => { set(before); emit('redraw'); } };
 }

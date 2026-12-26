@@ -1,4 +1,5 @@
 """python -m unittest discover -s tests"""
+import asyncio
 import copy
 import importlib.util
 import json
@@ -8,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from darkarts import builder, graph, reader, settings  # noqa: E402
+from darkarts import builder, catalog, graph, reader, settings  # noqa: E402
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
 NODE = Path(__file__).parents[3] / "ComfyUI/custom_nodes/ComfyUI-DaSiWa-Nodes/nodes/nodes_wildcard_preset_prompt_builder.py"
@@ -113,6 +114,29 @@ class ReadBack(unittest.TestCase):
         self.assertEqual((s["steps"], s["cfg"], s["loras"], s["seed"], s["model"]), (40, 3.5, [], "0", graph.DEFAULTS["model"]))
         p = reader.from_parameters("a cat, (b:1.2)\nNegative prompt: ugly\nSteps: 28, Sampler: Euler a, CFG scale: 7, Seed: 42, Size: 512x512")
         self.assertEqual((p["prompt"], p["negative"], p["steps"], p["cfg"], p["seed"]), ("a cat, (b:1.2)", "ugly", "28", "7", "42"))
+
+
+class OnlyAnima(unittest.TestCase):
+    def test_lists(self):
+        class Comfy:
+            async def get(self, path):
+                if path.startswith("/object_info/"):
+                    names = {"UNETLoader": ("unet_name", ["krea2\\k.safetensors", "anima\\a.safetensors", "x\\animated.safetensors", "misc\\b.safetensors"]),
+                             "LoraLoader": ("lora_name", ["Anima\\l.safetensors", "MiniMax H3\\NSFW_ANIME.safetensors", "misc\\c.safetensors", "Anima\\wrong.safetensors"]),
+                             "CLIPLoader": ("clip_name", ["anima\\qwen_3_06b_base.safetensors", "qwen_3_8b.safetensors", "umt5.safetensors"]),
+                             "VAELoader": ("vae_name", ["flux2-vae.safetensors", "qwen_image_vae.safetensors"])}
+                    node = path.rsplit("/", 1)[-1]
+                    key, files = names.get(node, ("none", []))
+                    return {node: {"input": {"required": {key: [files]}}}}
+                if "/loras/" in path:
+                    return {"items": [{"file_path": "E:/m/misc/c.safetensors", "base_model": "Anima"}, {"file_path": "E:/m/Anima/wrong.safetensors", "base_model": "Krea 2"}]}
+                return {"items": [{"file_path": "E:/m/misc/b.safetensors", "base_model": "Anima"}]}
+        c = catalog.Catalog(Comfy())
+        asyncio.run(c.load())
+        self.assertEqual(c.options["model"], ["anima\\a.safetensors", "misc\\b.safetensors"])
+        self.assertEqual([m["name"] for m in c.models], c.options["model"])
+        self.assertEqual(c.options["lora"], ["Anima\\l.safetensors", "misc\\c.safetensors"])
+        self.assertEqual((c.options["clip"], c.options["vae"]), (["anima\\qwen_3_06b_base.safetensors"], ["qwen_image_vae.safetensors"]))
 
 
 class Checks(unittest.TestCase):

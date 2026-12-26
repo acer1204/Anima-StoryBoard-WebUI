@@ -1,6 +1,8 @@
 # DarkArts 生圖
 
-用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」。
+用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」。只支援 Anima 模型。
+
+模型和 LoRA 只列出 Anima 的：LoRA Manager 標示為 Anima，沒有標示時看資料夾或檔名有沒有「anima」。
 
 ## 啟動
 1. 先啟動 ComfyUI（預設 `http://127.0.0.1:9997`）。

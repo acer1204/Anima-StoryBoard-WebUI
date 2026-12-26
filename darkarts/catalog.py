@@ -17,13 +17,14 @@ LISTS = {
 NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes"}
 
 
-def family(name: str, base: str = "") -> str:
-    text = f"{base} {name}".lower()
-    if re.search(r"krea[ _-]?2|kera2", text):
-        return "krea2"
-    if "anima" in re.sub(r"animat\w*", "", text):
-        return "anima"
-    return "other"
+def is_anima(name: str, base: str = "") -> bool:
+    """This page is for Anima only. LoRA Manager's base model decides; without one, the folder or file name does."""
+    return "anima" in re.sub(r"animat\w*", "", (base or name).lower())
+
+
+def only(files: list[str], pattern: str) -> list[str]:
+    """The files that work with Anima. All of them if none is recognised, so that nothing gets stuck."""
+    return [f for f in files if re.search(pattern, f, re.I)] or files
 
 
 def norm(path: str) -> str:
@@ -69,8 +70,12 @@ class Catalog:
             library, details, checkpoints = await asyncio.gather(
                 self._library(), self._manager("loras"), self._manager("checkpoints"))
             previews: dict[str, str] = {}
-            self.models = [self._entry("m", n, checkpoints, previews) for n in options["model"]]
-            self.loras = [self._entry("l", n, details, previews) for n in options["lora"]]
+            for kind, key, known in (("m", "model", checkpoints), ("l", "lora", details)):
+                found = [e for e in (self._entry(kind, n, known, previews) for n in options[key]) if is_anima(e["name"], e["base"])]
+                options[key] = [e["name"] for e in found]
+                setattr(self, key + "s", found)
+            options["clip"] = only(options["clip"], r"qwen_?3_0?\.?6b")
+            options["vae"] = only(options["vae"], r"qwen_image_vae|wan_?2\.1_vae")
             self.previews, self.library, self.options = previews, library, options
 
     async def _library(self) -> dict[str, Any]:
@@ -104,10 +109,9 @@ class Catalog:
         civitai = item.get("civitai") or {}
         if item.get("preview_url"):
             previews[kind + name] = item["preview_url"]
-        base = item.get("base_model") or ""
+        base = "" if item.get("base_model") == "Unknown" else item.get("base_model") or ""
         folder = re.split(r"[\\/]", name)[:-1]
         return {"name": name, "label": label(name), "title": item.get("model_name") or label(name), "folder": "/".join(folder),
-                "base": "" if base == "Unknown" else base, "family": family(name, base),
-                "turbo": "turbo" in f"{name} {base}".lower(),
+                "base": base,
                 "words": [w.strip().strip(",") for w in civitai.get("trainedWords") or [] if w and w.strip()],
                 "preview": bool(item.get("preview_url")), "adult": (item.get("preview_nsfw_level") or 0) >= 4}

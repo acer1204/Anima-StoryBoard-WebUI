@@ -27,13 +27,6 @@ from .store import Store
 LOCAL = {"127.0.0.1", "localhost", "::1"}
 MAX_UPLOAD = 100 << 20
 UNSAVED = 100   # so many pictures that were not saved stay available
-# Files that belong together, with the values the workflow's author gives for each family.
-FAMILIES = {
-    "anima": {"name": "Anima", "clip": "qwen_3_06b", "clip_type": "qwen_image", "vae": "qwen_image_vae",
-              "steps": 40, "cfg": 3.5, "style": "Booru"},
-    "krea2": {"name": "Krea 2", "clip": "qwen3vl_4b", "clip_type": "krea2", "vae": "qwen_image_vae",
-              "steps": 8, "cfg": 1.0, "style": "Natural Language"},
-}
 
 
 class Client:
@@ -374,13 +367,6 @@ class App:
         return running
 
     # ---------------------------------------------------------------- data for the page
-    def family_defaults(self) -> dict[str, Any]:
-        def find(key: str, part: str) -> str:
-            own = graph.DEFAULTS[key]
-            found = [o for o in self.catalog.options.get(key, []) if part in o.lower()]
-            return own if own in found else next(iter(found), "")
-        return {k: {**v, "clip": find("clip", v["clip"]), "vae": find("vae", v["vae"])} for k, v in FAMILIES.items()}
-
     async def init(self, _: web.Request) -> web.Response:
         problem = ""
         try:
@@ -397,7 +383,7 @@ class App:
                 defaults[key] = next((o for o in offered if o.lower().replace("/", "\\").endswith(tail)), defaults[key])
         return web.json_response({
             "version": VERSION, "defaults": defaults, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
-            "models": self.catalog.models, "loras": self.catalog.loras, "families": self.family_defaults(),
+            "models": self.catalog.models, "loras": self.catalog.loras,
             "menu": self.store.read("menu", {"groups": [], "items": []}), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
             "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]})

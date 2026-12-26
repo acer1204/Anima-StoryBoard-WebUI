@@ -36,7 +36,7 @@ export function page() {
       slider('精修強度', S.refine, [.05, 1, .05], v => set({ refine: v }), '越大改越多'), slider('精修時放大', S.refine_scale, [1, 2, .05], v => set({ refine_scale: v }), '放大畫細節，再縮回原尺寸'),
       toggle('用模型放大 2 倍', S.upmodel, v => redraw({ upmodel: v })), S.upmodel && select('放大模型', S.upmodel_name, o.upmodel_name || [], v => set({ upmodel_name: v })),
       toggle('用 RTX 放大', S.rtx, v => redraw({ rtx: v })), S.rtx && [slider('RTX 倍率', S.rtx_scale, [1, 4, .05], v => set({ rtx_scale: v })), toggle('去雜訊', S.rtx_denoise, v => set({ rtx_denoise: v })), toggle('去模糊', S.rtx_deblur, v => set({ rtx_deblur: v }))]),
-    card('模型檔案', '換模型時會自動配好。畫面壞掉時再檢查這裡。',
+    card('模型檔案', '只列出 Anima 能用的檔案。畫面壞掉時再檢查這裡。',
       h('div', { class: 'field' }, h('span', {}, '模型'), h('button', { type: 'button', class: 'pick', onclick: chooseModel }, h('span', {}, model(S.model)?.label || S.model))),
       h('div', { class: 'two' }, select('文字編碼器', S.clip, o.clip || [], v => set({ clip: v })), select('編碼器類型', S.clip_type, o.clip_type || [], v => set({ clip_type: v })), select('VAE', S.vae, o.vae || [], v => set({ vae: v }))),
       toggle('ComfyKitchen 加速', S.attention, v => set({ attention: v })),

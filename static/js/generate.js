@@ -1,7 +1,7 @@
 // The main page: only what is changed for almost every picture.
 import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
-import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, useModel, familyName } from './state.js';
-import { chooser, passButtons, fits, picture } from './lora.js';
+import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, useModel } from './state.js';
+import { chooser, passButtons, picture } from './lora.js';
 import { words } from './builder.js';
 import { show, keep, imageUrl, thumbUrl } from './gallery.js';
 
@@ -12,18 +12,17 @@ let opened = new Set();
 let selected = null;       // the finished picture on the stage
 
 export function chooseModel() {
-  let all = !['anima', 'krea2'].includes(model(S.model)?.family);
   const list = h('div', { class: 'cards models' });
   const draw = () => {
-    const shown = D.models.filter(m => all || m.family !== 'other').sort((a, b) => a.family.localeCompare(b.family) || a.label.localeCompare(b.label));
+    const shown = [...D.models].sort((a, b) => a.label.localeCompare(b.label));
     fill(list, ...shown.map(m => h('button', { type: 'button', class: 'card' + (m.name === S.model ? ' chosen' : ''), onclick: () => {
       d.close();
       if (m.name === S.model) return;
       const change = useModel(m.name);
       toast(change.text, { label: '復原', run: change.undo });
       emit('redraw');
-    } }, picture('m', m), h('div', { class: 'card-body' }, h('b', { title: m.name }, m.label), h('small', {}, [familyName(m.family), m.folder].filter(Boolean).join(' · ') || '其他')))));
-    if (!all) list.append(h('div', { class: 'empty' }, h('p', {}, '影片和其他種類的模型沒有顯示。'), h('button', { type: 'button', onclick: () => { all = true; draw(); } }, '全部顯示')));
+    } }, picture('m', m), h('div', { class: 'card-body' }, h('b', { title: m.name }, m.label), h('small', {}, m.folder)))));
+    if (!shown.length) list.append(h('p', { class: 'muted' }, '找不到 Anima 模型。'));
   };
   draw();
   const d = dialog('選擇模型', list, { wide: true });
@@ -39,7 +38,7 @@ function loraRow(row) {
       h('button', { type: 'button', class: 'name', title: row.lora, 'aria-expanded': String(more), onclick: () => { more ? opened.delete(row.lora) : opened.add(row.lora); emit('redraw'); } }, h('span', {}, name), icon('down')),
       row.each ? h('span', { class: 'muted' }, row.each.join(' / ')) : h('input', { type: 'number', class: 'num', step: .05, min: -5, max: 5, value: row.weight, 'aria-label': `${name} 強度`, onchange: e => { row.weight = e.target.value === '' ? 1 : Number(e.target.value); save(); } }),
       h('button', { type: 'button', class: 'icon-button', 'aria-label': `移除 ${name}`, onclick: () => { dropLora(row.lora); emit('redraw'); } }, icon('close'))),
-    !file && h('em', { class: 'warn' }, '找不到這個檔案'), file && !fits(file) && h('em', { class: 'warn' }, `這是 ${file.base || '別種模型'} 的 LoRA，和目前的模型不合`));
+    !file && h('em', { class: 'warn' }, '找不到這個檔案'));
   if (more) {
     el.append(h('div', { class: 'more' },
       h('label', { class: 'field' }, h('span', {}, '觸發詞'), h('textarea', { rows: 2, value: row.trigger, placeholder: '沒有觸發詞', oninput: e => { row.trigger = e.target.value; save(); } })),
@@ -154,7 +153,7 @@ export function page(cleanup) {
   panel.append(
     h('div', { class: 'scroll' },
       h('button', { type: 'button', class: 'pick', onclick: chooseModel }, h('small', {}, '模型'), h('span', {}, m?.label || S.model), icon('down')),
-      h('label', { class: 'field' }, h('span', {}, '想畫什麼'), h('textarea', { rows: 6, value: S.prompt, placeholder: S.clip_type === 'krea2' ? '用英文句子描述畫面' : '用英文標籤，例如：1 fox, sitting in snow, soft light', oninput: e => set({ prompt: e.target.value }) })),
+      h('label', { class: 'field' }, h('span', {}, '想畫什麼'), h('textarea', { rows: 6, value: S.prompt, placeholder: '用英文標籤，例如：1 fox, sitting in snow, soft light', oninput: e => set({ prompt: e.target.value }) })),
       h('div', { class: 'row tools' },
         h('button', { type: 'button', class: 'chip', 'aria-pressed': String(picked() > 0), onclick: () => { location.hash = '#words'; } }, picked() ? `選詞 ${picked()} 項` : '選詞'),
         h('button', { type: 'button', class: 'chip', onclick: preview }, '看實際送出的字')),

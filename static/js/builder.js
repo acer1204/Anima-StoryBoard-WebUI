@@ -84,7 +84,7 @@ export function page() {
       toggle('隨機幫我選時包含成人分類', withAdult, v => { withAdult = v; }),
       toggle('每張圖都重新抽', b().fresh, v => { b().fresh = v; save(); }, '關掉的話，每張都用下面這組字'),
       h('div', { class: 'segments' }, [['Booru', '標籤'], ['Natural Language', '句子']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(b().style === v), onclick: () => { b().style = v; change(); } }, t))),
-      h('small', {}, 'Anima 用標籤，Krea 2 用句子'),
+      h('small', {}, '標籤是作者的預設'),
       h('h3', {}, '會加到提示詞後面'), h('p', { class: 'text' }, now.positive || '—'),
       h('h3', {}, '會加到不要的內容後面'), h('p', { class: 'text' }, now.negative || '—'),
       h('label', { class: 'weight' }, '字數上限', h('input', { type: 'number', class: 'num', min: 1, max: 10000, value: b().budget, onchange: e => { b().budget = Math.min(10000, Math.max(1, Math.round(Number(e.target.value)) || 200)); change(); } }),
