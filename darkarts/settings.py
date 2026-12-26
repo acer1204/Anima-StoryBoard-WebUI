@@ -143,7 +143,7 @@ def menu_item(item: Any) -> dict[str, Any]:
 
 
 def change_menu(menu: dict[str, Any], change: dict[str, Any], new_id: str) -> dict[str, Any]:
-    """One change to the user's LoRA menu. Single changes, so two open pages do not overwrite each other."""
+    """One change to the categories and remembered values of single LoRAs. Single changes, so two open pages do not overwrite each other."""
     groups, items = list(menu["groups"]), list(menu["items"])
     kind = change.get("do")
     name, old = text(change.get("name"), 40).strip(), text(change.get("old"), 40)
@@ -169,6 +169,26 @@ def change_menu(menu: dict[str, Any], change: dict[str, Any], new_id: str) -> di
     if name:
         groups.append(name)
     return {"groups": list(dict.fromkeys(groups)), "items": items}
+
+
+def change_sets(sets: list[dict[str, Any]], change: dict[str, Any], new_id: str) -> list[dict[str, Any]]:
+    """The user's menus: several LoRAs with their weights and a prompt, used together."""
+    if change.get("do") == "remove":
+        return [s for s in sets if s["id"] != change.get("id")]
+    if change.get("do") != "save":
+        raise Bad("不認得這個動作。")
+    raw = change["item"]
+    name = text(raw.get("name"), 60).strip()
+    if not name:
+        raise Bad("請填選單的名稱。")
+    rows = [lora_row(r) for r in (raw.get("loras") or [])[:50]]
+    item = {"name": name, "prompt": text(raw.get("prompt"), 8000).strip(),
+            "loras": [{k: r[k] for k in ("lora", "name", "weight", "trigger", "passes")} for r in rows]}
+    if not rows and not item["prompt"]:
+        raise Bad("請至少勾一個 LoRA，或寫提示詞。")
+    if any(s["id"] == raw.get("id") for s in sets):
+        return [{"id": s["id"], **item} if s["id"] == raw["id"] else s for s in sets]
+    return [*sets, {"id": new_id, **item}]
 
 
 def change_presets(presets: list[dict[str, Any]], change: dict[str, Any]) -> list[dict[str, Any]]:

@@ -382,7 +382,7 @@ class App:
         return web.json_response({
             "version": VERSION, "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
             "models": self.catalog.models, "loras": self.catalog.loras,
-            "menu": self.store.read("menu", {"groups": [], "items": []}), "presets": self.store.read("presets", []),
+            "menu": self.store.read("menu", {"groups": [], "items": []}), "sets": self.store.read("sets", []), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
             "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]})
 
@@ -414,6 +414,12 @@ class App:
         self.store.write("menu", menu)
         await self.tell("lists", menu=menu)
         return web.json_response(menu)
+
+    async def save_sets(self, request: web.Request) -> web.Response:
+        sets = settings.change_sets(self.store.read("sets", []), await request.json(), secrets.token_hex(6))
+        self.store.write("sets", sets)
+        await self.tell("lists", sets=sets)
+        return web.json_response(sets)
 
     async def save_presets(self, request: web.Request) -> web.Response:
         change = await request.json()
@@ -631,7 +637,7 @@ class App:
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
             web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
-            web.post("/api/menu", self.save_menu), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
+            web.post("/api/menu", self.save_menu), web.post("/api/sets", self.save_sets), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),
             web.get("/api/history", self.history), web.post("/api/history/remove", self.forget), web.post("/api/keep", self.keep), web.post("/api/import", self.bring),
             web.get(r"/api/image/{job}/{index:\d+}", self.image), web.get(r"/api/thumb/{job}/{index:\d+}", self.thumb),

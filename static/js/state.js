@@ -1,6 +1,6 @@
 // The page's data: settings (kept in this browser) and what the server knows.
 export const S = {};
-export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, presets: [], notes: {}, defaults: {}, start: {} };   // defaults: the author's values, start: what the page begins with
+export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, sets: [], presets: [], notes: {}, defaults: {}, start: {} };   // defaults: the author's values, start: what the page begins with
 export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
 
 const KEY = 'darkarts.settings';
@@ -38,6 +38,7 @@ export function apply(settings, first = false) {
   const autosave = S.autosave ?? D.defaults.autosave;     // how pictures are kept is the user's habit, not part of a picture
   for (const key of Object.keys(S)) delete S[key];
   Object.assign(S, structuredClone(D.defaults), structuredClone(known), first ? {} : { autosave });
+  if (!first) noteSet(null);
   S.builder = { ...structuredClone(D.defaults.builder), ...S.builder };
   find();
   save();
@@ -71,12 +72,12 @@ export async function load(first) {
   if (!fresh && !given) return takeLook();
 }
 const tags = text => text.split(',').map(t => t.trim()).filter(Boolean);
-const missing = (text, wanted) => { const have = new Set(tags(text).map(t => t.toLowerCase())); return tags(wanted).filter(t => !have.has(t.toLowerCase())); };
+const missingTags = (text, wanted) => { const have = new Set(tags(text).map(t => t.toLowerCase())); return tags(wanted).filter(t => !have.has(t.toLowerCase())); };
 // The words of the start settings are added to the user's own text; nothing of it is lost and nothing is added twice.
 export function startWords() {
   const { prompt, negative } = D.start;
-  return { prompt: S.prompt.trim() ? [...missing(S.prompt, prompt), S.prompt].join(', ') : prompt,
-    negative: S.negative.trim() ? [S.negative.trim().replace(/,+$/, ''), ...missing(S.negative, negative)].join(', ') : negative };
+  return { prompt: S.prompt.trim() ? [...missingTags(S.prompt, prompt), S.prompt].join(', ') : prompt,
+    negative: S.negative.trim() ? [S.negative.trim().replace(/,+$/, ''), ...missingTags(S.negative, negative)].join(', ') : negative };
 }
 // Model, LoRA and words of the start settings for what is on the page now. Returns the way back, or nothing if it was like that already.
 function takeLook() {
@@ -135,6 +136,49 @@ export function addLora(item) {
   S.loras.push({ lora: item.lora, name: item.name, on: true, weight: item.weight ?? 1, trigger: item.trigger ?? '', use_trigger: true, passes: [...(item.passes || [true, true, true])] });
   save();
   return true;
+}
+// ---- the user's menus: LoRAs and prompt that are used together
+const SET = 'darkarts.set';     // what the menu in use has added, so that it can be taken out again
+const noteSet = value => { try { value ? localStorage.setItem(SET, JSON.stringify(value)) : localStorage.removeItem(SET); } catch { /* private window */ } };
+export function usedSet() {
+  let used = null;
+  try { used = JSON.parse(localStorage.getItem(SET)); } catch { /* private window */ }
+  return used && (used.rows.some(r => S.loras.some(l => l.lora === r.lora)) || (used.text && S.prompt.includes(used.text))) ? used : null;
+}
+export function dropSet() {
+  const used = usedSet();
+  if (used) {
+    for (const { lora: name, old } of used.rows) S.loras = old ? S.loras.map(l => l.lora === name ? old : l) : S.loras.filter(l => l.lora !== name);
+    if (used.text && S.prompt.includes(used.text)) {
+      const [before, ...after] = S.prompt.split(used.text);
+      const rest = after.join(used.text).replace(/^[\s,]+/, '');
+      S.prompt = before.trim() ? before.replace(/[\s,]+$/, '') + ', ' + rest : rest;
+    }
+  }
+  noteSet(null);
+  save();
+}
+// Takes out the menu used before and puts this one in; what the user added stays.
+export function useSet(set) {
+  const before = structuredClone(S);
+  const last = usedSet();
+  dropSet();
+  const rows = [];
+  const missing = [];
+  for (const item of set.loras) {
+    const file = lora(item.lora);
+    if (!file) { missing.push(item.name); continue; }
+    const row = { ...structuredClone(item), lora: file.name, on: true, use_trigger: true };
+    const at = S.loras.findIndex(l => l.lora === file.name);
+    rows.push({ lora: file.name, old: at < 0 ? null : S.loras[at] });
+    if (at < 0) S.loras.push(row); else S.loras[at] = row;
+  }
+  let text = S.prompt.includes(set.prompt) ? '' : set.prompt;
+  if (text && !/[()[\]{}\n]/.test(text)) text = missingTags(S.prompt, text).join(', ');     // no word twice
+  if (text) S.prompt = (S.prompt.trim() ? S.prompt.replace(/[\s,]+$/, '') + ', ' : '') + text + ', ';
+  noteSet({ id: set.id, rows, text });
+  save();
+  return { missing, undo: () => { apply(before, true); noteSet(last); emit('redraw'); } };
 }
 export const dropLora = name => { S.loras = S.loras.filter(r => r.lora !== name); save(); };
 export const fromFile = l => ({ lora: l.name, name: l.title, weight: 1, trigger: l.words[0] || '', passes: [true, true, true] });

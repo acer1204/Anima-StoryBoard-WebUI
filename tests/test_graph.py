@@ -213,6 +213,18 @@ class Checks(unittest.TestCase):
         m = settings.change_menu(m, {"do": "remove", "id": "2"}, "6")
         self.assertEqual((m["groups"], [(i["name"], i["group"]) for i in m["items"]]), ([], [("A", "")]))
 
+    def test_sets(self):
+        row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}
+        sets = settings.change_sets([], {"do": "save", "item": {"name": " team ", "prompt": "sunset ", "loras": [row]}}, "1")
+        self.assertEqual(sets, [{"id": "1", "name": "team", "prompt": "sunset", "loras": [row]}])
+        sets = settings.change_sets(sets, {"do": "save", "item": {**sets[0], "name": "crew"}}, "2")
+        sets = settings.change_sets(sets, {"do": "save", "item": {"name": "words", "prompt": "x"}}, "3")
+        self.assertEqual([(s["id"], s["name"]) for s in sets], [("1", "crew"), ("3", "words")])
+        self.assertEqual([s["id"] for s in settings.change_sets(sets, {"do": "remove", "id": "1"}, "4")], ["3"])
+        for bad in ({"name": "", "prompt": "x"}, {"name": "empty"}, {"name": "n", "loras": [{**row, "weight": 9}]}):
+            with self.assertRaises(settings.Bad):
+                settings.change_sets(sets, {"do": "save", "item": bad}, "5")
+
     def test_presets(self):
         p = settings.change_presets([], {"name": "a", "settings": {"x": 1}})
         p = settings.change_presets(p, {"name": "b", "settings": {}})
