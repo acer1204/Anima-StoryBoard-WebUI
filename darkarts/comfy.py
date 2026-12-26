@@ -64,12 +64,13 @@ class Comfy:
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error
 
-    async def upload(self, data: bytes, name: str, kind: str) -> str:
-        form = aiohttp.FormData()
+    async def upload(self, data: bytes, name: str, kind: str, subfolder: str = "darkarts", place: str = "input") -> dict[str, str]:
+        form = aiohttp.FormData(quote_fields=False)
         form.add_field("image", data, filename=name, content_type=kind)
-        form.add_field("subfolder", "darkarts")
-        form.add_field("type", "input")
-        form.add_field("overwrite", "true")
+        form.add_field("subfolder", subfolder)
+        form.add_field("type", place)
+        if place == "input":   # there the name is made from the content; elsewhere ComfyUI picks a free name
+            form.add_field("overwrite", "true")
         try:
             async with self.session.post(self.url + "/upload/image", data=form) as r:
                 if r.status != 200:
@@ -77,7 +78,7 @@ class Comfy:
                 answer = await r.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error
-        return "/".join(x for x in (answer.get("subfolder"), answer["name"]) if x)
+        return {"filename": answer["name"], "subfolder": answer.get("subfolder", ""), "type": answer.get("type", place)}
 
     async def fetch(self, path: str, params: dict[str, str] | None = None) -> tuple[bytes, str]:
         try:

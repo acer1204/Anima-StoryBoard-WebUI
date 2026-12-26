@@ -32,10 +32,11 @@ export function save() {
 export function flush() { clearTimeout(timer); if (!dirty) return; dirty = false; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window */ } }
 export const set = changes => { Object.assign(S, changes); save(); };
 
-export function apply(settings) {
+export function apply(settings, first = false) {
   const known = Object.fromEntries(Object.entries(settings).filter(([k]) => k in D.defaults));
+  const autosave = S.autosave ?? D.defaults.autosave;     // how pictures are kept is the user's habit, not part of a picture
   for (const key of Object.keys(S)) delete S[key];
-  Object.assign(S, structuredClone(D.defaults), structuredClone(known));
+  Object.assign(S, structuredClone(D.defaults), structuredClone(known), first ? {} : { autosave });
   S.builder = { ...structuredClone(D.defaults.builder), ...S.builder };
   save();
 }
@@ -49,7 +50,7 @@ export async function load(first) {
   live.jobs = new Map(jobs.map(j => [j.id, j]));
   live.recent = recent;
   live.last = recent[0] || null;
-  apply(stored());
+  apply(stored(), true);
   dirty = false;
 }
 function stored() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
@@ -57,7 +58,7 @@ function stored() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } 
 window.addEventListener('storage', e => {
   if (e.key !== KEY || !e.newValue || !D.defaults.model) return;
   clearTimeout(timer);
-  apply(stored());
+  apply(stored(), true);
   clearTimeout(timer);
   dirty = false;
   emit('redraw');

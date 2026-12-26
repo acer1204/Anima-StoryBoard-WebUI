@@ -6,6 +6,7 @@ import collections
 import hashlib
 import io
 import json
+import re
 import secrets
 import time
 import uuid
@@ -17,14 +18,15 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 from PIL import Image, ImageOps
 
-from . import ROOT, VERSION, builder, graph, settings
+from . import ROOT, VERSION, builder, graph, reader, settings
 from .catalog import Catalog
 from .comfy import Comfy, ComfyError
 from .settings import Bad
 from .store import Store
 
 LOCAL = {"127.0.0.1", "localhost", "::1"}
-MAX_UPLOAD = 60 << 20
+MAX_UPLOAD = 100 << 20
+UNSAVED = 100   # so many pictures that were not saved stay available
 # Files that belong together, with the values the workflow's author gives for each family.
 FAMILIES = {
     "anima": {"name": "Anima", "clip": "qwen_3_06b", "clip_type": "qwen_image", "vae": "qwen_image_vae",
@@ -76,6 +78,7 @@ class App:
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()
         self.cancels = 0
+        self.keeping = asyncio.Lock()
         self.live: dict[str, dict[str, Any]] = {}   # job id -> progress shown on the page
         self.current = ""
         self.blank = ""
@@ -176,6 +179,7 @@ class App:
         self.finishing.add(job_id)
         try:
             record = None
+            row = self.store.get(job_id)
             for _ in range(12):   # the record is written shortly after the message
                 record = (await self.comfy.get(f"/history/{job_id}")).get(job_id)
                 if record:
@@ -192,7 +196,7 @@ class App:
             events = {m[0]: m[1] for m in status.get("messages", []) if len(m) == 2}
             begin, end = events.get("execution_start", {}).get("timestamp"), (events.get("execution_success") or {}).get("timestamp")
             if "execution_success" in events or (status.get("status_str") == "success" and images):
-                images = await self.measure(job_id, images)
+                images = await self.measure(job_id, images, copy=not (row and row["kept"]))
                 self.store.update(job_id, status="done", images=images, seconds=round((end - begin) / 1000, 1) if begin and end else None)
             elif "execution_interrupted" in events:
                 self.store.update(job_id, status="cancelled")
@@ -200,6 +204,9 @@ class App:
                 error = events.get("execution_error", {})
                 self.store.update(job_id, status="error", error=self.reason(error))
             self.live.pop(job_id, None)
+            for old in self.store.old_unsaved(UNSAVED):
+                self.store.remove(old)
+                await self.tell("gone", id=old)
             await self.tell("finished", job=self.job(self.store.get(job_id)), stage=live.get("stage", ""))
             return True
         except ComfyError:
@@ -217,26 +224,27 @@ class App:
             return f"模型、文字編碼器或 LoRA 彼此不相容（{where}：{text[:200]}）"
         return f"{where}：{text[:400]}" if text else "ComfyUI 沒有說明原因。"
 
-    async def measure(self, job_id: str, images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    async def measure(self, job_id: str, images: list[dict[str, Any]], copy: bool = False) -> list[dict[str, Any]]:
         """Adds the size and makes a small picture for the gallery."""
         kept = []
         for image in images:
             with suppress(Exception):
                 data, _ = await self.comfy.fetch("/view", self.picture(image))
                 index = len(kept)
-                target = self.store.folder / "thumbs" / f"{job_id}_{index}.webp"
-
-                def shrink() -> tuple[int, int]:
-                    with Image.open(io.BytesIO(data)) as im:
-                        size = im.size
-                        im = im.convert("RGB")
-                        im.thumbnail((512, 512))
-                        im.save(target, "WEBP", quality=82)
-                    return size
-
-                image["width"], image["height"] = await asyncio.to_thread(shrink)
+                if copy:
+                    path = self.store.folder / "unsaved" / f"{job_id}_{index}{Path(image['filename']).suffix}"
+                    await asyncio.to_thread(path.write_bytes, data)
+                image["width"], image["height"] = await asyncio.to_thread(self.shrink, data, job_id, index)
             kept.append(image)
         return kept
+
+    def shrink(self, data: bytes, job_id: str, index: int) -> tuple[int, int]:
+        with Image.open(io.BytesIO(data)) as im:
+            size = im.size
+            im = im.convert("RGB")
+            im.thumbnail((512, 512))
+            im.save(self.store.folder / "thumbs" / f"{job_id}_{index}.webp", "WEBP", quality=82)
+        return size
 
     async def watch(self) -> None:
         """Finds jobs whose end was missed, for example because one of the programs was restarted."""
@@ -261,7 +269,8 @@ class App:
     # ---------------------------------------------------------------- jobs
     @staticmethod
     def job(row: dict[str, Any]) -> dict[str, Any]:
-        return {k: row[k] for k in ("id", "created", "status", "settings", "positive", "negative", "images", "seconds", "error")}
+        return {**{k: row[k] for k in ("id", "created", "status", "settings", "positive", "negative", "images", "seconds", "error", "origin")},
+                "kept": bool(row["kept"])}
 
     def triggers(self, s: dict[str, Any]) -> str:
         words = []
@@ -303,14 +312,16 @@ class App:
             words = self.compose(one)
             sent = {**one, "prompt": builder.join(words["triggers"], one["prompt"])}
             prompt = graph.build(sent, int(one["seed"]), image)
-            job = {"id": str(uuid.uuid4()), "created": int(time.time() * 1000), "settings": one, "status": "queued",
+            job = {"id": str(uuid.uuid4()), "created": int(time.time() * 1000), "settings": one, "status": "queued", "kept": one["autosave"],
                    "positive": words["final_positive"], "negative": words["final_negative"]}
             self.live[job["id"]] = self.fresh(job)
             self.store.add(job)
             try:
                 await self.comfy.post("/prompt", {
                     "prompt": prompt, "prompt_id": job["id"], "client_id": self.comfy.client_id,
-                    "extra_data": {"extra_pnginfo": {"workflow": graph.workflow(sent, prompt)}, "preview_method": "auto"}})
+                    "extra_data": {"preview_method": "auto", "extra_pnginfo": {
+                        "workflow": graph.workflow(sent, prompt),
+                        "darkarts": {"version": VERSION, "id": job["id"], "settings": one, "positive": job["positive"], "negative": job["negative"]}}}})
             except ComfyError:
                 self.live.pop(job["id"], None)
                 self.store.remove(job["id"])
@@ -332,7 +343,7 @@ class App:
         if not self.blank:
             data = io.BytesIO()
             Image.new("RGB", (64, 64)).save(data, "PNG")
-            self.blank = await self.comfy.upload(data.getvalue(), "blank.png", "image/png")
+            self.blank = self.input_name(await self.comfy.upload(data.getvalue(), "blank.png", "image/png"))
         return self.blank
 
     async def cancel(self, request: web.Request) -> web.Response:
@@ -389,7 +400,7 @@ class App:
             "models": self.catalog.models, "loras": self.catalog.loras, "families": self.family_defaults(),
             "menu": self.store.read("menu", {"groups": [], "items": []}), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
-            "recent": [self.job(r) for r in self.store.history(2**62, 12, "")]})
+            "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]})
 
     async def refresh(self, _: web.Request) -> web.Response:
         await self.catalog.load(force=True)
@@ -448,8 +459,12 @@ class App:
             png, size = await asyncio.to_thread(convert)
         except Exception:
             raise Bad("這個檔案不是可以讀的圖片。") from None
-        name = await self.comfy.upload(png, hashlib.sha256(png).hexdigest()[:20] + ".png", "image/png")
+        name = self.input_name(await self.comfy.upload(png, hashlib.sha256(png).hexdigest()[:20] + ".png", "image/png"))
         return web.json_response({"name": name, "width": size[0], "height": size[1]})
+
+    @staticmethod
+    def input_name(answer: dict[str, str]) -> str:
+        return "/".join(x for x in (answer["subfolder"], answer["filename"]) if x)
 
     async def upload(self, request: web.Request) -> web.Response:
         return await self.take(await request.read())
@@ -461,14 +476,74 @@ class App:
             raise web.HTTPNotFound()
         return job_id, index, images[index]
 
+    async def bytes_of(self, job_id: str, index: int, image: dict[str, Any]) -> tuple[bytes, str]:
+        path = self.store.copy_of(job_id, index)
+        if path:
+            kind = {".png": "image/png", ".jpg": "image/jpeg"}.get(path.suffix, "image/webp")
+            return await asyncio.to_thread(path.read_bytes), kind
+        return await self.comfy.fetch("/view", self.picture(image))
+
+    async def keep(self, request: web.Request) -> web.Response:
+        """Puts a picture into the gallery: the untouched file, with all its settings inside, goes to ComfyUI's output folder."""
+        job_id = str((await request.json()).get("id"))
+        async with self.keeping:
+            row = self.store.get(job_id)
+            if not row or row["status"] != "done":
+                raise Bad("找不到這張圖。")
+            if not row["kept"]:
+                images = row["images"]
+                for index, image in enumerate(images):
+                    if image["type"] != "output" and (image["role"] == "final" or row["settings"].get("keep_steps")):
+                        data, kind = await self.bytes_of(job_id, index, image)
+                        image.update(await self.comfy.upload(data, image["filename"], kind, image["subfolder"].replace("\\", "/"), "output"))
+                self.store.update(job_id, kept=1, images=images)
+                for index, image in enumerate(images):
+                    path = self.store.copy_of(job_id, index)
+                    if path and image["type"] == "output":
+                        path.unlink(missing_ok=True)
+        job = self.job(self.store.get(job_id))
+        await self.tell("changed", job=job)
+        return web.json_response(job)
+
+    async def bring(self, request: web.Request) -> web.Response:
+        """Imports a picture file with the settings stored inside it."""
+        data = await request.read()
+        try:
+            info = await asyncio.to_thread(reader.read, data)
+        except Exception:
+            raise Bad("這個檔案不是可以讀的 PNG、WebP 或 JPG 圖片。") from None
+        job_id = info["id"]
+        try:
+            job_id = str(uuid.UUID(job_id))
+        except ValueError:   # not made here: the same file always gets the same number, so it is not imported twice
+            job_id = str(uuid.uuid5(uuid.NAMESPACE_OID, hashlib.sha256(data).hexdigest()))
+        old = self.store.get(job_id)
+        if old and old["status"] == "done":
+            if not old["kept"]:
+                raise Bad("這張已經在「未保存」裡了，打開它按「存到圖庫」就可以。")
+            return web.json_response({"job": self.job(old), "found": info["found"], "known": True})
+        if old:
+            raise Bad("這張圖還在生成中。")
+        wanted = re.sub(r"[^\w.() -]", "_", Path(request.query.get("name", "")).stem)[:80].strip(" .") or "image"
+        place = await self.comfy.upload(data, f"{wanted}.{info['ending']}", info["kind"], "image/imported", "output")
+        async with self.keeping:
+            if not self.store.get(job_id):
+                self.store.add({"id": job_id, "created": int(time.time() * 1000), "status": "done", "settings": info["settings"],
+                                "positive": info["positive"], "negative": info["negative"], "kept": True, "origin": info["found"]})
+                image = {**place, "role": "final", "width": info["width"], "height": info["height"]}
+                self.store.update(job_id, images=[image])
+                await asyncio.to_thread(self.shrink, data, job_id, 0)
+        job = self.job(self.store.get(job_id))
+        await self.tell("changed", job=job)
+        return web.json_response({"job": job, "found": info["found"], "known": False})
+
     async def reuse(self, request: web.Request) -> web.Response:
-        _, _, image = self.find(request)
-        data, _ = await self.comfy.fetch("/view", self.picture(image))
+        data, _ = await self.bytes_of(*self.find(request))
         return await self.take(data)
 
     async def image(self, request: web.Request) -> web.Response:
-        _, _, image = self.find(request)
-        data, kind = await self.comfy.fetch("/view", self.picture(image))
+        job_id, index, image = self.find(request)
+        data, kind = await self.bytes_of(job_id, index, image)
         headers = {"Cache-Control": "private, max-age=86400"}
         if request.query.get("download"):
             headers["Content-Disposition"] = f'attachment; filename="{Path(image["filename"]).name}"'
@@ -499,10 +574,15 @@ class App:
 
     async def history(self, request: web.Request) -> web.Response:
         before = int(request.query.get("before") or 2**62)
-        return web.json_response([self.job(r) for r in self.store.history(before, 40, request.query.get("q", ""))])
+        kept = request.query.get("unsaved") != "1"
+        return web.json_response([self.job(r) for r in self.store.history(before, 40, request.query.get("q", ""), kept)])
 
     async def forget(self, request: web.Request) -> web.Response:
-        self.store.remove(str((await request.json()).get("id")))
+        job_id = str((await request.json()).get("id"))
+        if job_id in self.live:
+            raise Bad("這張圖還在生成中。")
+        self.store.remove(job_id)
+        await self.tell("gone", id=job_id)
         return web.json_response({"ok": True})
 
     # ---------------------------------------------------------------- web plumbing
@@ -511,7 +591,7 @@ class App:
         await ws.prepare(request)
         client = Client(ws)
         client.put(json.dumps({"type": "hello", "online": self.comfy.online, "jobs": [self.public(j) for j in self.live.values()],
-                               "recent": [self.job(r) for r in self.store.history(2**62, 12, "")]}, ensure_ascii=False))
+                               "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]}, ensure_ascii=False))
         self.clients.add(client)
         sender = asyncio.create_task(client.run())
         try:
@@ -565,7 +645,7 @@ class App:
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
             web.post("/api/menu", self.save_menu), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),
-            web.get("/api/history", self.history), web.post("/api/history/remove", self.forget),
+            web.get("/api/history", self.history), web.post("/api/history/remove", self.forget), web.post("/api/keep", self.keep), web.post("/api/import", self.bring),
             web.get(r"/api/image/{job}/{index:\d+}", self.image), web.get(r"/api/thumb/{job}/{index:\d+}", self.thumb),
             web.post(r"/api/reuse/{job}/{index:\d+}", self.reuse),
         ])

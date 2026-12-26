@@ -7,6 +7,38 @@ export const thumbUrl = (job, index) => `/api/thumb/${job.id}/${index}`;
 const ROLE = { final: '成品', pass1: '畫圖', pass2: '精修', pass3: '再次精修' };
 const label = name => name.split(/[\\/]/).at(-1).replace(/\.\w+$/, '');
 
+export async function keep(job) {
+  try { changed(await api('/api/keep', { method: 'POST', body: { id: job.id } })); toast('已存到圖庫'); return true; } catch (error) { fail(error); return false; }
+}
+// A picture was saved, imported or changed, here or in another tab.
+export function changed(job) {
+  live.recent = live.recent.map(r => r.id === job.id ? job : r);
+  if (live.last?.id === job.id) live.last = job;
+  emit('changed', job);
+}
+export function gone(id) {
+  live.recent = live.recent.filter(r => r.id !== id);
+  if (live.last?.id === id) live.last = live.recent[0] || null;
+  emit('removed', id);
+  emit('jobs');
+}
+
+export async function bring(files) {
+  let added = 0, known = 0, partly = 0, last = null;
+  if (!files.length) return;
+  toast(files.length > 1 ? `正在匯入 ${files.length} 張…` : '正在匯入…');
+  for (const file of files) {
+    try {
+      const answer = await api(`/api/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', raw: file });
+      last = answer.job;
+      if (answer.known) known += 1; else { added += 1; if (answer.found !== 'all') partly += 1; }
+    } catch (error) { toast(`${file.name}：${error.message}`); }
+  }
+  if (!last) return;
+  toast([added && `已匯入 ${added} 張`, known && `${known} 張本來就在圖庫裡`, partly && `${partly} 張沒有完整設定`].filter(Boolean).join('，'));
+  if (files.length === 1) show(last);
+}
+
 export function show(job) {
   let index = Math.max(0, job.images.findIndex(i => i.role === 'final'));
   const s = job.settings;
@@ -15,6 +47,7 @@ export function show(job) {
     index = i; img.src = imageUrl(job, i); save.href = imageUrl(job, i) + '?download=1';
     for (const b of roles.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
   } }, ROLE[im.role])));
+  const full = !job.origin || job.origin === 'all';
   const save = h('a', { class: 'button', href: imageUrl(job, index) + '?download=1' }, icon('save'), '下載');
   const use = mode => async () => {
     try {
@@ -30,24 +63,24 @@ export function show(job) {
   const used = s.loras.filter(l => l.on).map(l => `${l.name || label(l.lora)}（${l.each ? l.each.join(' / ') : l.weight}）`).join('、');
   const d = dialog('圖片', h('div', { class: 'viewer' }, h('div', { class: 'viewer-pic' }, h('a', { href: imageUrl(job, index), target: '_blank', rel: 'noopener', onclick: e => { e.currentTarget.href = imageUrl(job, index); } }, img)),
     h('div', { class: 'viewer-side' }, roles,
+      !job.kept && h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary grow', onclick: async () => { if (await keep(job)) d.close(); } }, icon('mark'), '存到圖庫')),
       h('div', { class: 'row wrap' }, save,
-        h('button', { type: 'button', class: 'primary', onclick: () => { const old = structuredClone(S); apply({ ...s, seed_mode: 'fixed', builder: { ...s.builder, fresh: false } }); d.close(); location.hash = '#generate'; emit('redraw'); toast('已套用這張圖的全部設定和種子', { label: '復原', run: () => { apply(old); emit('redraw'); } }); } }, '用這張的設定'),
+        job.origin !== 'none' && h('button', { type: 'button', class: job.kept ? 'primary' : '', onclick: () => { const old = structuredClone(S); apply({ ...s, seed_mode: 'fixed', builder: { ...s.builder, fresh: false } }); d.close(); location.hash = '#generate'; emit('redraw'); toast(full ? '已套用這張圖的全部設定和種子' : '已套用讀得到的提示詞和數值，其他用作者預設', { label: '復原', run: () => { apply(old); emit('redraw'); } }); } }, '用這張的設定'),
         h('button', { type: 'button', onclick: use('redraw') }, '照著重畫'), h('button', { type: 'button', onclick: use('refine') }, '再精修放大')),
+      !full && h('p', { class: 'muted' }, job.origin === 'text' ? '這張不是用這個工作流做的，只讀到提示詞和幾個數值。' : '這個檔案裡沒有生成設定。'),
       h('h3', {}, '提示詞'), h('p', { class: 'text' }, job.positive || '—'), job.negative && [h('h3', {}, '不要的內容'), h('p', { class: 'text' }, job.negative)],
-      h('dl', {}, fact('大小', im.width && `${im.width} × ${im.height}`), fact('時間', new Date(job.created).toLocaleString('zh-TW')), fact('花了', job.seconds && `${job.seconds} 秒`), fact('模型', label(s.model)), fact('LoRA', used),
-        fact('步數 / CFG', `${s.steps} / ${s.cfg}`), fact('取樣器', `${s.sampler}、${s.scheduler}`), fact('種子', s.seed), fact('檔案', im.type === 'output' && `output/${im.subfolder ? im.subfolder.replaceAll('\\', '/') + '/' : ''}${im.filename}`)),
+      h('dl', {}, fact('大小', im.width && `${im.width} × ${im.height}`), fact('時間', new Date(job.created).toLocaleString('zh-TW')), fact('花了', job.seconds && `${job.seconds} 秒`), fact('模型', full && label(s.model)), fact('LoRA', used),
+        fact('步數 / CFG', job.origin !== 'none' && `${s.steps} / ${s.cfg}`), fact('取樣器', full && `${s.sampler}、${s.scheduler}`), fact('種子', job.origin !== 'none' && s.seed), fact('檔案', im.type === 'output' && `output/${im.subfolder ? im.subfolder.replaceAll('\\', '/') + '/' : ''}${im.filename}`)),
       h('button', { type: 'button', class: 'danger', onclick: async () => {
-        if (!await ask('從圖庫移除', '要從圖庫移除這張嗎？硬碟裡的圖片檔會留著。', '移除')) return;
+        if (!await (job.kept ? ask('從圖庫移除', '要從圖庫移除這張嗎？硬碟裡的圖片檔會留著。', '移除') : ask('丟掉這張', '這張還沒存到圖庫，丟掉後就找不回來了。', '丟掉'))) return;
         try {
           await api('/api/history/remove', { method: 'POST', body: { id: job.id } });
-          live.recent = live.recent.filter(r => r.id !== job.id);
-          if (live.last?.id === job.id) live.last = live.recent[0] || null;
-          (await import('./generate.js')).clearSelected(job.id);
-          d.close(); emit('removed', job.id); emit('jobs');
+          d.close(); gone(job.id);
         } catch (error) { fail(error); }
-      } }, '從圖庫移除'))), { wide: true });
+      } }, job.kept ? '從圖庫移除' : '丟掉這張'))), { wide: true });
 }
 
+let unsaved = false;
 export function page(cleanup) {
   const grid = h('div', { class: 'grid' });
   let search = '', last = null, busy = false, turn = 0;
@@ -59,22 +92,31 @@ export function page(cleanup) {
     busy = true;
     const mine = ++turn;
     try {
-      const rows = await api(`/api/history?q=${encodeURIComponent(search)}&before=${fresh || !last ? '' : last}`);
+      const rows = await api(`/api/history?unsaved=${unsaved ? 1 : 0}&q=${encodeURIComponent(search)}&before=${fresh || !last ? '' : last}`);
       if (mine !== turn) return;
       if (fresh) fill(grid);
       grid.append(...rows.map(tile));
       last = rows.at(-1)?.created || last;
       more.hidden = rows.length < 40;
-      if (!grid.children.length) grid.append(h('p', { class: 'muted' }, search ? '找不到。' : '還沒有圖。這裡只會有從這個網頁生成的圖。'));
+      if (!grid.children.length) grid.append(h('p', { class: 'muted' }, search ? '找不到。' : unsaved ? '沒有未保存的圖。' : '圖庫還是空的。生成後按「存到圖庫」，或把圖片拖進來匯入。'));
     } catch (error) { fail(error); } finally { if (mine === turn) busy = false; }
   }
   let timer;
   load(true);
-  cleanup(on('done', job => {      // add the new one in front; scrolling and loaded pictures stay
+  const arrive = job => {      // add the new one in front; scrolling and loaded pictures stay
+    if (job.kept === unsaved) { find(job.id)?.remove(); return; }
     if (search && !job.positive.toLowerCase().includes(search.toLowerCase())) return;
     if (!grid.querySelector('button')) fill(grid);
-    if (!find(job.id)) grid.prepend(tile(job));
-  }));
+    if (find(job.id)) find(job.id).replaceWith(tile(job)); else grid.prepend(tile(job));
+  };
+  cleanup(on('done', arrive));
+  cleanup(on('changed', arrive));
   cleanup(on('removed', id => find(id)?.remove()));
-  return h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('input', { type: 'search', placeholder: '搜尋提示詞', 'aria-label': '搜尋提示詞', oninput: e => { clearTimeout(timer); timer = setTimeout(() => { search = e.target.value.trim(); last = null; load(true); }, 250); } })), grid, more);
+  const input = h('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', multiple: true, hidden: true, onchange: () => { bring([...input.files]); input.value = ''; } });
+  const tab = (value, name) => h('button', { type: 'button', 'aria-pressed': String(unsaved === value), onclick: () => { unsaved = value; emit('redraw'); } }, name);
+  const sheet = h('div', { class: 'sheet', ondragover: e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sheet.classList.add('over'); } }, ondragleave: e => { if (!sheet.contains(e.relatedTarget)) sheet.classList.remove('over'); },
+    ondrop: e => { e.preventDefault(); sheet.classList.remove('over'); bring([...e.dataTransfer.files]); } },
+  h('div', { class: 'bar' }, h('div', { class: 'segments' }, tab(false, '圖庫'), tab(true, '未保存')), h('input', { type: 'search', placeholder: '搜尋提示詞', 'aria-label': '搜尋提示詞', oninput: e => { clearTimeout(timer); timer = setTimeout(() => { search = e.target.value.trim(); last = null; load(true); }, 250); } }), h('span', { class: 'grow' }), input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), '匯入圖片')),
+  unsaved && h('p', { class: 'muted' }, '只留最近 100 張，喜歡的請存到圖庫。'), grid, more);
+  return sheet;
 }

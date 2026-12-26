@@ -14,6 +14,7 @@ class Store:
     def __init__(self, folder: Path):
         self.folder = folder
         (folder / "thumbs").mkdir(parents=True, exist_ok=True)
+        (folder / "unsaved").mkdir(exist_ok=True)
         self.lock = threading.Lock()
         self.db = sqlite3.connect(folder / "history.db", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -21,6 +22,10 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS jobs(
             id TEXT PRIMARY KEY, created INTEGER, status TEXT, settings TEXT, positive TEXT, negative TEXT,
             images TEXT DEFAULT '[]', seconds REAL, error TEXT)""")
+        names = {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}
+        if "kept" not in names:   # before v1.01.00 every picture was kept
+            self.db.execute("ALTER TABLE jobs ADD COLUMN kept INTEGER DEFAULT 1")
+            self.db.execute("ALTER TABLE jobs ADD COLUMN origin TEXT DEFAULT ''")
         self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON jobs(created DESC)")
         self.db.commit()
 
@@ -54,9 +59,9 @@ class Store:
 
     def add(self, job: dict[str, Any]) -> None:
         with self.lock:
-            self.db.execute("INSERT INTO jobs(id,created,status,settings,positive,negative) VALUES(?,?,?,?,?,?)",
-                            (job["id"], job["created"], "queued", json.dumps(job["settings"], ensure_ascii=False),
-                             job["positive"], job["negative"]))
+            self.db.execute("INSERT INTO jobs(id,created,status,settings,positive,negative,kept,origin) VALUES(?,?,?,?,?,?,?,?)",
+                            (job["id"], job["created"], job["status"], json.dumps(job["settings"], ensure_ascii=False),
+                             job["positive"], job["negative"], int(job["kept"]), job.get("origin", "")))
             self.db.commit()
 
     def update(self, job_id: str, **values: Any) -> None:
@@ -77,16 +82,26 @@ class Store:
             rows = self.db.execute("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created").fetchall()
         return [self._row(r) for r in rows]
 
-    def history(self, before: int, limit: int, search: str) -> list[dict[str, Any]]:
+    def history(self, before: int, limit: int, search: str, kept: bool | None = None) -> list[dict[str, Any]]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT * FROM jobs WHERE status='done' AND created<? AND positive LIKE ? ESCAPE '\\' ORDER BY created DESC LIMIT ?",
-                (before, "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", limit)).fetchall()
+                "SELECT * FROM jobs WHERE status='done' AND created<? AND (? IS NULL OR kept=?) AND positive LIKE ? ESCAPE '\\' ORDER BY created DESC LIMIT ?",
+                (before, kept, kept, "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", limit)).fetchall()
         return [self._row(r) for r in rows]
 
     def remove(self, job_id: str) -> None:
         with self.lock:
             self.db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
             self.db.commit()
-        for path in (self.folder / "thumbs").glob(f"{job_id}_*.webp"):
-            path.unlink(missing_ok=True)
+        for folder in ("thumbs", "unsaved"):
+            for path in (self.folder / folder).glob(f"{job_id}_*"):
+                path.unlink(missing_ok=True)
+
+    def old_unsaved(self, limit: int) -> list[str]:
+        with self.lock:
+            rows = self.db.execute("SELECT id FROM jobs WHERE status='done' AND kept=0 ORDER BY created DESC LIMIT -1 OFFSET ?", (limit,)).fetchall()
+        return [r[0] for r in rows]
+
+    def copy_of(self, job_id: str, index: int) -> Path | None:
+        """Our own copy of a picture that is not in the gallery; ComfyUI empties its temp folder at every start."""
+        return next(iter((self.folder / "unsaved").glob(f"{job_id}_{index}.*")), None)

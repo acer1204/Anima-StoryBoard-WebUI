@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from darkarts import builder, graph, settings  # noqa: E402
+from darkarts import builder, graph, reader, settings  # noqa: E402
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
 NODE = Path(__file__).parents[3] / "ComfyUI/custom_nodes/ComfyUI-DaSiWa-Nodes/nodes/nodes_wildcard_preset_prompt_builder.py"
@@ -28,7 +28,7 @@ def plain(prompt):
 
 def base(**changes):
     s = copy.deepcopy(graph.DEFAULTS)
-    s.update(prompt="POS", negative="NEG", pass3=False)
+    s.update(prompt="POS", negative="NEG", pass3=False, autosave=True)
     s.update(changes)
     return s
 
@@ -87,6 +87,32 @@ class SameAsPromptBuilder(unittest.TestCase):
             want = node.build_prompts(library, b["style"], b["seed"], b["reroll"], b["budget"], b["state"])
             got = builder.compose(library, b)
             self.assertEqual((got["positive"], got["negative"], got["positive_tokens"], got["negative_tokens"]), want)
+
+
+class ReadBack(unittest.TestCase):
+    def test_every_setting_comes_back(self):
+        s = settings.clean({"prompt": "a", "negative": "b", "steps": 33, "cfg": 4.5, "pass3": True, "rtx": False, "upmodel": True, "swap": True,
+                            "i2i": True, "i2i_strength": 0.55, "image": "darkarts/x.png", "seed": "123456789012345", "keep_steps": True,
+                            "loras": [{"lora": "A\\b.safetensors", "weight": 0.7, "passes": [True, False, True]}],
+                            "builder": {"state": {"Scene/Weather/wildcards": {"enabled": True, "weight": 1.1}}, "seed": 7, "reroll": 2, "fresh": False}}, Checks.OPTIONS)
+        back = reader.loose(reader.from_prompt(graph.build(s, int(s["seed"]), s["image"])))
+        for key in s:
+            if key not in ("loras", "image_size", "seed_mode", "keep_steps", "autosave"):
+                self.assertEqual(back[key], s[key], key)
+        self.assertEqual([(r["lora"], r["weight"], r["passes"]) for r in back["loras"]], [("A\\b.safetensors", 0.7, [True, False, True])])
+        self.assertEqual(reader.loose(s) | {"seed_mode": 0}, s | {"seed_mode": 0})
+
+    def test_all_combinations_are_recognised(self):
+        for mask, want in GOLDEN["combos"].items():
+            got = reader.from_prompt(want)
+            self.assertEqual([got[k] for k in ("pass1", "pass2", "pass3", "upmodel", "rtx", "attention")], [bool(int(mask) >> i & 1) for i in range(6)])
+
+    def test_strange_files(self):
+        self.assertIsNone(reader.from_prompt({"3": {"class_type": "KSampler", "inputs": {}}}))
+        s = reader.loose({"steps": "x", "cfg": 99, "loras": [5, {"lora": "a", "weight": "?"}], "builder": [], "seed": "-4", "model": {"a": 1}, "pass1": "yes"})
+        self.assertEqual((s["steps"], s["cfg"], s["loras"], s["seed"], s["model"]), (40, 3.5, [], "0", graph.DEFAULTS["model"]))
+        p = reader.from_parameters("a cat, (b:1.2)\nNegative prompt: ugly\nSteps: 28, Sampler: Euler a, CFG scale: 7, Seed: 42, Size: 512x512")
+        self.assertEqual((p["prompt"], p["negative"], p["steps"], p["cfg"], p["seed"]), ("a cat, (b:1.2)", "ugly", "28", "7", "42"))
 
 
 class Checks(unittest.TestCase):

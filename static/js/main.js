@@ -60,13 +60,15 @@ function connect() {
     } else if (m.type === 'online') live.online = m.online;
     else if (m.type === 'reload') reload();
     else if (m.type === 'lists') { const { type, ...lists } = m; Object.assign(D, lists); redraw(); }
+    else if (m.type === 'changed') gallery.changed(m.job);
+    else if (m.type === 'gone') gallery.gone(m.id);
     else if (m.type === 'job') {
       if (m.job.status === 'running' && live.jobs.get(m.job.id)?.status !== 'running') live.preview = null;
       live.jobs.set(m.job.id, m.job);
     } else if (m.type === 'finished') {
       live.jobs.delete(m.job.id);
       if (m.job.status === 'done') {
-        live.recent = [m.job, ...live.recent.filter(r => r.id !== m.job.id)].slice(0, 12);
+        live.recent = [m.job, ...live.recent.filter(r => r.id !== m.job.id)].slice(0, 30);
         live.last = m.job;
         emit('done', m.job);
       } else if (m.job.status === 'error') toast(`沒有成功：${m.job.error}`);

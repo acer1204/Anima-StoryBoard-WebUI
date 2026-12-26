@@ -14,11 +14,11 @@
 | 生成 | 提示詞、LoRA、比例、品質、參考圖。每次會用到的都在這裡 |
 | 選詞 | 勾選式提示詞（DaSiWa Wildcard & Preset Prompt Builder） |
 | LoRA | 自己的選單：分類、觸發詞、強度。也可以瀏覽全部已安裝的檔案 |
-| 圖庫 | 生成過的圖，可以沿用設定、重畫、再精修 |
+| 圖庫 | 存下來的圖和匯入的圖，可以沿用設定、重畫、再精修；沒存的在「未保存」，留最近 100 張 |
 | 設定 | 步數、CFG、取樣器、精修、放大、模型檔案、存檔格式 |
 
 ## 資料放在哪
-`data/`：`menu.json` 是 LoRA 選單，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫。
+`data/`：`menu.json` 是 LoRA 選單，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖。
 圖片由 ComfyUI 存在它的 `output/image/日期/`。
 
 ## 測試

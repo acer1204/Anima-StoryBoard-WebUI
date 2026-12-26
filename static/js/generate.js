@@ -3,7 +3,7 @@ import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
 import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, useModel, familyName } from './state.js';
 import { chooser, passButtons, fits, picture } from './lora.js';
 import { words } from './builder.js';
-import { show, imageUrl, thumbUrl } from './gallery.js';
+import { show, keep, imageUrl, thumbUrl } from './gallery.js';
 
 let count = 1;
 let sending = false;
@@ -170,7 +170,7 @@ export function page(cleanup) {
   const big = h('div', { class: 'big' });
   const info = h('div', { class: 'info' });
   const strip = h('div', { class: 'strip' });
-  stage.append(big, info, strip);
+  stage.append(big, info, h('div', { class: 'row' }, strip, toggle('自動存到圖庫', S.autosave, v => set({ autosave: v }), '關掉就自己挑')));
   // Buttons are only made again when they mean something else: a click must not get lost while progress comes in.
   const keys = {};
   const once = (part, key, make) => { if (keys[part] !== key) { keys[part] = key; make(); } };
@@ -189,7 +189,8 @@ export function page(cleanup) {
       const index = finalIndex(job);
       const i = job.images[index] || {};
       once('big', job.id, () => fill(big, h('button', { type: 'button', class: 'view', 'aria-label': '放大看', onclick: () => show(job) }, h('img', { src: imageUrl(job, index), alt: job.positive.slice(0, 120), onerror: e => { e.target.onerror = null; e.target.src = thumbUrl(job, index); } }))));
-      once('info', job.id, () => fill(info, h('span', { class: 'grow' }, [i.width && `${i.width} × ${i.height}`, job.seconds && `${job.seconds} 秒`].filter(Boolean).join(' · ')),
+      once('info', `${job.id} ${job.kept}`, () => fill(info, h('span', { class: 'grow' }, [i.width && `${i.width} × ${i.height}`, job.seconds && `${job.seconds} 秒`].filter(Boolean).join(' · ')),
+        job.kept ? h('span', { class: 'kept' }, icon('mark'), '在圖庫裡') : h('button', { type: 'button', class: 'keep', onclick: () => keep(job) }, icon('mark'), '存到圖庫'),
         h('button', { type: 'button', onclick: () => show(job) }, '看細節'),
         h('button', { type: 'button', onclick: () => { set({ seed_mode: 'fixed', seed: job.settings.seed }); emit('redraw'); toast('種子已固定，改其他設定會畫出相近的構圖'); } }, '固定這張的種子'),
         h('a', { class: 'button', href: imageUrl(job, index) + '?download=1' }, icon('save'), '下載')));
@@ -206,15 +207,16 @@ export function page(cleanup) {
       once('info', 'none', () => fill(info));
     }
     const back = jobs.length > 0 && !!job;
-    once('strip', `${back} ${job?.id} ${live.recent.map(r => r.id)}`, () => fill(strip, back && h('button', { type: 'button', class: 'now', onclick: () => { selected = null; drawStage(); } }, '生成中'),
-      live.recent.map(r => h('button', { type: 'button', 'aria-label': '看這張', 'aria-pressed': String(job?.id === r.id), onclick: () => { selected = r; drawStage(); } }, h('img', { src: thumbUrl(r, finalIndex(r)), alt: '', loading: 'lazy' })))));
+    once('strip', `${back} ${job?.id} ${live.recent.map(r => r.id + r.kept)}`, () => fill(strip, back && h('button', { type: 'button', class: 'now', onclick: () => { selected = null; drawStage(); } }, '生成中'),
+      live.recent.map(r => h('button', { type: 'button', class: r.kept ? 'saved' : '', title: r.kept ? '在圖庫裡' : '還沒存', 'aria-label': r.kept ? '看這張（在圖庫裡）' : '看這張（還沒存）', 'aria-pressed': String(job?.id === r.id), onclick: () => { selected = r; drawStage(); } }, h('img', { src: thumbUrl(r, finalIndex(r)), alt: '', loading: 'lazy' })))));
   }
   const fresh = () => { if (!seeds.contains(document.activeElement)) fill(seeds, seedLine()); drawStage(); };
   drawStage();
   cleanup(on('jobs', drawStage));
   cleanup(on('settings', drawSize));
   cleanup(on('done', fresh));
+  cleanup(on('changed', job => { if (selected?.id === job.id) selected = job; drawStage(); }));
+  cleanup(on('removed', id => { if (selected?.id === id) { selected = null; drawStage(); } }));
   cleanup(on('recent', fresh));
   return h('div', { class: 'generate' }, panel, stage);
 }
-export const clearSelected = id => { if (selected?.id === id) selected = null; };

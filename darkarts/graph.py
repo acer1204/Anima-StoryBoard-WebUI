@@ -33,7 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "loras": [], "lora_type": "Basic", "lora_cache": False,
     "seed_mode": "random", "seed": "0",
     "builder": {"style": "Booru", "budget": 200, "state": {}, "seed": 0, "reroll": 0, "fresh": True},
-    "format": "webp", "compression": 15, "prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%", "keep_steps": False,
+    "format": "webp", "compression": 15, "prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%", "keep_steps": False, "autosave": False,
 }
 
 OFF = {
@@ -81,7 +81,7 @@ def build(s: dict[str, Any], seed: int, image: str) -> dict[str, Any]:
         {"mode": "fixed", "last_seed": str(seed), "recent": [str(seed)]}, separators=(",", ":")))
     for node, role in OUTPUTS.items():
         put(node, filename_prefix=s["prefix"], file_format=s["format"], compression=s["compression"],
-            save_output=True if role == "final" else s["keep_steps"])
+            save_output=s["autosave"] and (role == "final" or s["keep_steps"]))
 
     put(SUB + "239", value=s["cfg"])
     put(SUB + "263", value=s["steps"])
@@ -149,6 +149,7 @@ def workflow(s: dict[str, Any], prompt: dict[str, Any]) -> dict[str, Any]:
 
     for node in ("144", "145", "230", "854", "872", "873", "874", "884", "361", "363", "364", "365"):
         fill(node, {k: v for k, v in prompt[node]["inputs"].items() if not isinstance(v, list)})
+    fill("361", {"save_output": True})   # on the canvas the workflow saves its result, as the author made it
     fill("854", {"control_after_generate": "fixed"})
     fill("290", {
         "scheduler": s["scheduler"], "sampler_name": s["sampler"], "value": s["cfg"], "value_1": s["steps"],

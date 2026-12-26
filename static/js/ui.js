@@ -3,7 +3,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', dice: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01',
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01', edit: 'M4 20l1-4L16 5l3 3L8 19z',
   save: 'M12 4v11M8 11l4 4 4-4M5 20h14', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', again: 'M5 12a7 7 0 107-7H7M10 2L7 5l3 3',
-  spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', turn: 'M4 8h12l-3-3M20 16H8l3 3', search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM20 20l-4.500-4.500',
+  spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', mark: 'M7 4h10v16l-5-4-5 4z', turn: 'M4 8h12l-3-3M20 16H8l3 3', search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM20 20l-4.500-4.500',
 };
 
 export function icon(name) {
