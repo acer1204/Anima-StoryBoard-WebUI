@@ -28,7 +28,14 @@ export function editItem(item) {
   const name = h('input', { type: 'text', value: draft.name || '', maxLength: 80 });
   const trigger = h('textarea', { rows: 3, value: draft.trigger || '', placeholder: '例如：hinata hyuga, purple eyes' });
   const note = h('input', { type: 'text', value: draft.note || '', placeholder: '給自己看的，不會送出' });
-  const groups = h('input', { type: 'text', value: draft.group || '', list: 'groups', placeholder: '例如：角色、畫風' });
+  const groups = h('div', { class: 'chips', role: 'group', 'aria-label': '分類' });
+  const drawGroups = () => fill(groups, ...['', ...new Set([...D.menu.groups, draft.group].filter(Boolean))].map(g =>
+    h('button', { type: 'button', class: 'chip', 'aria-pressed': String((draft.group || '') === g), onclick: () => { draft.group = g; drawGroups(); } }, g || '未分類')),
+  h('button', { type: 'button', class: 'chip', onclick: async () => {
+    const name = (await askText('新分類', '名稱'))?.trim();
+    if (name) { draft.group = name.slice(0, 40); drawGroups(); }
+  } }, icon('plus'), '新分類'));
+  drawGroups();
   const words = h('div', { class: 'chips' });
   const drawWords = () => fill(words, ...(file()?.words || []).map(w => h('button', { type: 'button', class: 'chip', title: w, onclick: () => {
     const now = trigger.value.trim().replace(/,$/, '');
@@ -46,12 +53,12 @@ export function editItem(item) {
   const form = h('form', { onsubmit: async e => {
     e.preventDefault();
     if (!draft.lora) return toast('請先選 LoRA 檔案。');
-    const done = { ...draft, name: name.value, trigger: trigger.value, note: note.value, group: groups.value };
+    const done = { ...draft, name: name.value, trigger: trigger.value, note: note.value };
     try { await changeMenu({ do: 'save', item: done }); toast('已存到你的選單'); d.close(); } catch (error) { fail(error); }
   } },
   h('div', { class: 'field' }, h('span', {}, '檔案'), chosen),
   h('label', { class: 'field' }, h('span', {}, '名稱'), name),
-  h('label', { class: 'field' }, h('span', {}, '分類'), groups, h('datalist', { id: 'groups' }, D.menu.groups.map(g => h('option', { value: g }))), h('small', {}, '打新的名字就會新增分類')),
+  h('div', { class: 'field' }, h('span', {}, '分類'), groups),
   h('label', { class: 'field' }, h('span', {}, '觸發詞'), trigger), words,
   slider('強度', draft.weight ?? 1, [0, 2, .05], v => { draft.weight = v; }, '一般是 0.6～1。作者有寫建議值就用作者的'),
   h('div', { class: 'field' }, h('span', {}, '用在哪幾次'), passButtons(passes, () => {})),
@@ -108,7 +115,7 @@ function fileCard(file) {
     h('div', { class: 'card-body' }, h('b', { title: file.name }, file.title), h('p', { class: 'words', title: file.words.join('\n') }, file.words[0] || '沒有觸發詞資料'),
       h('small', {}, file.name.replaceAll('\\', '/').replace(/\.\w+$/, ''))),
     h('div', { class: 'row' }, useButton(fromFile(file)),
-      h('button', { type: 'button', disabled: known, onclick: () => editItem(fromFile(file)) }, known ? '在選單裡' : '存到選單')));
+      h('button', { type: 'button', disabled: known, onclick: () => editItem({ ...fromFile(file), group: view.group }) }, known ? '在選單裡' : '存到選單')));
 }
 
 async function editGroups() {
