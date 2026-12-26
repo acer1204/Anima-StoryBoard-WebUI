@@ -1,0 +1,572 @@
+"""The web server: page, settings, queue and pictures."""
+from __future__ import annotations
+
+import asyncio
+import collections
+import hashlib
+import io
+import json
+import secrets
+import time
+import uuid
+from contextlib import suppress
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from aiohttp import WSMsgType, web
+from PIL import Image, ImageOps
+
+from . import ROOT, VERSION, builder, graph, settings
+from .catalog import Catalog
+from .comfy import Comfy, ComfyError
+from .settings import Bad
+from .store import Store
+
+LOCAL = {"127.0.0.1", "localhost", "::1"}
+MAX_UPLOAD = 60 << 20
+# Files that belong together, with the values the workflow's author gives for each family.
+FAMILIES = {
+    "anima": {"name": "Anima", "clip": "qwen_3_06b", "clip_type": "qwen_image", "vae": "qwen_image_vae",
+              "steps": 40, "cfg": 3.5, "style": "Booru"},
+    "krea2": {"name": "Krea 2", "clip": "qwen3vl_4b", "clip_type": "krea2", "vae": "qwen_image_vae",
+              "steps": 8, "cfg": 1.0, "style": "Natural Language"},
+}
+
+
+class Client:
+    """One open page. It has its own line of messages, so a slow phone never holds up the others."""
+
+    def __init__(self, ws: web.WebSocketResponse):
+        self.ws = ws
+        self.lines: collections.deque[str] = collections.deque()
+        self.preview: bytes | None = None
+        self.wake = asyncio.Event()
+
+    def put(self, message: str | bytes) -> None:
+        if isinstance(message, bytes):
+            self.preview = message   # only the newest preview is worth sending
+        else:
+            self.lines.append(message)
+        self.wake.set()
+
+    async def run(self) -> None:
+        try:
+            while not self.ws.closed:
+                await self.wake.wait()
+                self.wake.clear()
+                while self.lines or self.preview:
+                    if self.lines:
+                        await asyncio.wait_for(self.ws.send_str(self.lines.popleft()), 30)
+                    else:
+                        data, self.preview = self.preview, None
+                        await asyncio.wait_for(self.ws.send_bytes(data), 30)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            with suppress(Exception):   # closed, so the page notices and connects again
+                await asyncio.wait_for(self.ws.close(), 3)
+
+
+class App:
+    def __init__(self, config: dict[str, Any], data: Path):
+        self.config = config
+        self.store = Store(data)
+        self.comfy = Comfy(config["comfy_url"], self.on_event)
+        self.catalog = Catalog(self.comfy)
+        self.clients: set[Client] = set()
+        self.cancels = 0
+        self.live: dict[str, dict[str, Any]] = {}   # job id -> progress shown on the page
+        self.current = ""
+        self.blank = ""
+        self.tasks: list[asyncio.Task] = []
+        self.finishing: set[str] = set()
+
+    # ---------------------------------------------------------------- start and stop
+    async def start(self, _: web.Application) -> None:
+        await self.comfy.start()
+        for job in self.store.open_jobs():
+            self.live[job["id"]] = self.fresh(job)
+        self.tasks = [asyncio.create_task(self.comfy.listen()), asyncio.create_task(self.watch())]
+
+    async def stop(self, _: web.Application) -> None:
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        for client in list(self.clients):
+            with suppress(Exception):
+                await asyncio.wait_for(client.ws.close(), 2)
+        await self.comfy.close()
+
+    # ---------------------------------------------------------------- live state
+    @staticmethod
+    def fresh(job: dict[str, Any]) -> dict[str, Any]:
+        return {"id": job["id"], "created": job["created"], "status": job["status"], "progress": 0, "stage": "排隊中",
+                "images": [], "started": 0, "stages": graph.stages(job["settings"]), "seen": time.time()}
+
+    def public(self, live: dict[str, Any]) -> dict[str, Any]:
+        return {k: live[k] for k in ("id", "created", "status", "progress", "stage", "images")}
+
+    async def tell(self, kind: str, **values: Any) -> None:
+        await self.send(json.dumps({"type": kind, **values}, ensure_ascii=False))
+
+    async def send(self, message: str | bytes) -> None:
+        for client in self.clients:
+            client.put(message)
+
+    async def on_event(self, kind: str, data: Any) -> None:
+        if kind == "online":
+            await self.tell("online", online=data)
+            if data:
+                with suppress(Exception):
+                    await self.catalog.load(force=True)
+                    await self.tell("reload")
+            return
+        if kind == "preview":
+            if self.current in self.live:
+                await self.send(data)
+            return
+        job_id = data.get("prompt_id") if isinstance(data, dict) else None
+        live = self.live.get(job_id)
+        if not live:
+            return
+        live["seen"] = time.time()
+        if kind == "execution_start":
+            self.current = job_id
+            live.update(status="running", stage="準備中", started=time.time())
+            self.store.update(job_id, status="running")
+        elif kind == "executing" and data.get("node"):
+            self.current = job_id
+            self.advance(live, data["node"], 0)
+        elif kind == "progress":
+            self.advance(live, data.get("node"), data.get("value", 0) / max(1, data.get("max", 1)))
+        elif kind == "executed":
+            role = graph.OUTPUTS.get(str(data.get("node")))
+            images = (data.get("output") or {}).get("images") or []
+            if role and images:
+                live["images"] = [i for i in live["images"] if i["role"] != role] + [{**self.picture(i), "role": role} for i in images]
+        elif kind in ("execution_success", "execution_error", "execution_interrupted"):
+            await self.finish(job_id)
+            return
+        else:
+            return
+        await self.tell("job", job=self.public(live))
+
+    @staticmethod
+    def picture(image: dict[str, Any]) -> dict[str, Any]:
+        return {k: image.get(k, "") for k in ("filename", "subfolder", "type")}
+
+    @staticmethod
+    def advance(live: dict[str, Any], node: Any, share: float) -> None:
+        total = sum(s["weight"] for s in live["stages"]) or 1
+        done = 0.0
+        for stage in live["stages"]:
+            if stage["node"] == str(node):
+                live["stage"] = stage["label"]
+                live["progress"] = max(live["progress"], round((done + stage["weight"] * share) / total * 97))
+                return
+            done += stage["weight"]
+        if live["progress"] == 0:
+            live["stage"] = "載入模型"
+
+    async def finish(self, job_id: str) -> bool:
+        """Reads the result from ComfyUI's own record. False: ComfyUI does not know this job (yet)."""
+        if job_id in self.finishing:
+            return True
+        self.finishing.add(job_id)
+        try:
+            record = None
+            for _ in range(12):   # the record is written shortly after the message
+                record = (await self.comfy.get(f"/history/{job_id}")).get(job_id)
+                if record:
+                    break
+                await asyncio.sleep(0.25)
+            if not record:
+                return False
+            live = self.live.get(job_id, {})
+            images = []
+            for node, role in graph.OUTPUTS.items():
+                for image in (record.get("outputs", {}).get(node) or {}).get("images", []):
+                    images.append({**self.picture(image), "role": role})
+            status = record.get("status") or {}
+            events = {m[0]: m[1] for m in status.get("messages", []) if len(m) == 2}
+            begin, end = events.get("execution_start", {}).get("timestamp"), (events.get("execution_success") or {}).get("timestamp")
+            if "execution_success" in events or (status.get("status_str") == "success" and images):
+                images = await self.measure(job_id, images)
+                self.store.update(job_id, status="done", images=images, seconds=round((end - begin) / 1000, 1) if begin and end else None)
+            elif "execution_interrupted" in events:
+                self.store.update(job_id, status="cancelled")
+            else:
+                error = events.get("execution_error", {})
+                self.store.update(job_id, status="error", error=self.reason(error))
+            self.live.pop(job_id, None)
+            await self.tell("finished", job=self.job(self.store.get(job_id)), stage=live.get("stage", ""))
+            return True
+        except ComfyError:
+            return False
+        finally:
+            self.finishing.discard(job_id)
+
+    @staticmethod
+    def reason(error: dict[str, Any]) -> str:
+        text = str(error.get("exception_message", "")).strip()
+        where = error.get("node_type", "")
+        if "out of memory" in text.lower() or "OutOfMemory" in str(error.get("exception_type", "")):
+            return "顯示卡記憶體不夠。把解析度調小，或關掉「再次精修」和「模型放大」再試。"
+        if "shape" in text.lower() or "size mismatch" in text.lower() or "mat1" in text.lower():
+            return f"模型、文字編碼器或 LoRA 彼此不相容（{where}：{text[:200]}）"
+        return f"{where}：{text[:400]}" if text else "ComfyUI 沒有說明原因。"
+
+    async def measure(self, job_id: str, images: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Adds the size and makes a small picture for the gallery."""
+        kept = []
+        for image in images:
+            with suppress(Exception):
+                data, _ = await self.comfy.fetch("/view", self.picture(image))
+                index = len(kept)
+                target = self.store.folder / "thumbs" / f"{job_id}_{index}.webp"
+
+                def shrink() -> tuple[int, int]:
+                    with Image.open(io.BytesIO(data)) as im:
+                        size = im.size
+                        im = im.convert("RGB")
+                        im.thumbnail((512, 512))
+                        im.save(target, "WEBP", quality=82)
+                    return size
+
+                image["width"], image["height"] = await asyncio.to_thread(shrink)
+            kept.append(image)
+        return kept
+
+    async def watch(self) -> None:
+        """Finds jobs whose end was missed, for example because one of the programs was restarted."""
+        while True:
+            await asyncio.sleep(5)
+            old = [i for i, live in self.live.items() if time.time() - live["seen"] > 12]
+            if not old or not self.comfy.online:
+                continue
+            try:
+                queue = await self.comfy.get("/queue")
+            except ComfyError:
+                continue
+            waiting = {row[1] for key in ("queue_running", "queue_pending") for row in queue.get(key, [])}
+            for job_id in old:
+                if job_id in waiting or job_id not in self.live:
+                    continue
+                if not await self.finish(job_id) and self.comfy.online:
+                    self.store.update(job_id, status="error", error="ComfyUI 已經沒有這張圖的紀錄（可能重新啟動過）。")
+                    self.live.pop(job_id, None)
+                    await self.tell("finished", job=self.job(self.store.get(job_id)), stage="")
+
+    # ---------------------------------------------------------------- jobs
+    @staticmethod
+    def job(row: dict[str, Any]) -> dict[str, Any]:
+        return {k: row[k] for k in ("id", "created", "status", "settings", "positive", "negative", "images", "seconds", "error")}
+
+    def triggers(self, s: dict[str, Any]) -> str:
+        words = []
+        for row in s["loras"]:
+            word = row["trigger"].strip().strip(",").strip()
+            if row["on"] and any(row["passes"]) and row["use_trigger"] and word and word not in words:
+                words.append(word)
+        return ", ".join(words)
+
+    def compose(self, s: dict[str, Any]) -> dict[str, Any]:
+        out = builder.compose(self.catalog.library, s["builder"])
+        out["triggers"] = self.triggers(s)
+        out["final_positive"] = builder.join(out["triggers"], s["prompt"], out["positive"])
+        out["final_negative"] = builder.join(s["negative"], out["negative"])
+        return out
+
+    async def generate(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        await self.catalog.load()
+        if self.catalog.missing:
+            raise Bad("ComfyUI 缺少節點包：" + "、".join(self.catalog.missing))
+        s = settings.clean(body.get("settings"), self.catalog.options)
+        count = int(settings.number(body.get("count", 1), 1, 20, "張數"))
+        image = s["image"]
+        if not (s["i2i"] or s["from_image"] or not s["pass1"]):
+            image = await self.empty()
+        jobs = []
+        cancels = self.cancels
+        for index in range(count):
+            if self.cancels != cancels:   # "stop all" was pressed while this batch was being sent
+                break
+            one = json.loads(json.dumps(s))
+            if s["seed_mode"] == "random":
+                one["seed"] = str(secrets.randbits(53))   # ComfyUI's own page rounds larger numbers
+            else:
+                one["seed"] = str((int(s["seed"]) + index) % 2**64)
+            if one["builder"]["fresh"] and any(i["enabled"] for i in one["builder"]["state"].values()):
+                one["builder"]["seed"] = secrets.randbits(32)
+            words = self.compose(one)
+            sent = {**one, "prompt": builder.join(words["triggers"], one["prompt"])}
+            prompt = graph.build(sent, int(one["seed"]), image)
+            job = {"id": str(uuid.uuid4()), "created": int(time.time() * 1000), "settings": one, "status": "queued",
+                   "positive": words["final_positive"], "negative": words["final_negative"]}
+            self.live[job["id"]] = self.fresh(job)
+            self.store.add(job)
+            try:
+                await self.comfy.post("/prompt", {
+                    "prompt": prompt, "prompt_id": job["id"], "client_id": self.comfy.client_id,
+                    "extra_data": {"extra_pnginfo": {"workflow": graph.workflow(sent, prompt)}, "preview_method": "auto"}})
+            except ComfyError:
+                self.live.pop(job["id"], None)
+                self.store.remove(job["id"])
+                if jobs:
+                    break
+                raise
+            jobs.append(job)
+            row = self.store.get(job["id"])
+            if job["id"] not in self.live and row and row["status"] == "cancelled":   # stopped while it was on its way
+                await self.stop_in_comfy([job["id"]])
+            if job["id"] in self.live:
+                await self.tell("job", job=self.public(self.live[job["id"]]))
+        if self.cancels != cancels:   # one of them may have arrived in ComfyUI while everything was being stopped
+            await self.stop_in_comfy([j["id"] for j in jobs])
+        return web.json_response({"jobs": [j["id"] for j in jobs], "stopped": self.cancels != cancels})
+
+    async def empty(self) -> str:
+        """The workflow always loads some picture, even when none is used."""
+        if not self.blank:
+            data = io.BytesIO()
+            Image.new("RGB", (64, 64)).save(data, "PNG")
+            self.blank = await self.comfy.upload(data.getvalue(), "blank.png", "image/png")
+        return self.blank
+
+    async def cancel(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        if body.get("all"):
+            self.cancels += 1
+        ids = list(self.live) if body.get("all") else [str(body.get("id"))]
+        ids = [i for i in ids if i in self.live]   # only this page's own jobs, never somebody else's
+        running = await self.stop_in_comfy(ids)
+        for job_id in ids:
+            if job_id not in running and self.live.pop(job_id, None):
+                self.store.update(job_id, status="cancelled")
+                await self.tell("finished", job=self.job(self.store.get(job_id)), stage="")
+        return web.json_response({"ok": True})
+
+    async def stop_in_comfy(self, ids: list[str]) -> set[str]:
+        """Takes jobs out of the queue and interrupts the one that is running; returns the running ones."""
+        if ids:
+            await self.comfy.post("/queue", {"delete": ids})
+        queue = await self.comfy.get("/queue")
+        late = [row[1] for row in queue.get("queue_pending", []) if row[1] in ids]   # arrived just after the first delete
+        if late:
+            await self.comfy.post("/queue", {"delete": late})
+            queue = await self.comfy.get("/queue")
+        running = {row[1] for row in queue.get("queue_running", [])} & set(ids)
+        for job_id in running:
+            await self.comfy.post("/interrupt", {"prompt_id": job_id})
+        return running
+
+    # ---------------------------------------------------------------- data for the page
+    def family_defaults(self) -> dict[str, Any]:
+        def find(key: str, part: str) -> str:
+            own = graph.DEFAULTS[key]
+            found = [o for o in self.catalog.options.get(key, []) if part in o.lower()]
+            return own if own in found else next(iter(found), "")
+        return {k: {**v, "clip": find("clip", v["clip"]), "vae": find("vae", v["vae"])} for k, v in FAMILIES.items()}
+
+    async def init(self, _: web.Request) -> web.Response:
+        problem = ""
+        try:
+            await self.catalog.load()
+        except ComfyError as error:
+            problem = str(error)
+        if self.catalog.missing:
+            problem = "ComfyUI 缺少節點包：" + "、".join(self.catalog.missing)
+        defaults = json.loads(json.dumps(graph.DEFAULTS))
+        for key in ("model", "clip", "vae", "upmodel_name"):   # the same file may be in another folder
+            offered = self.catalog.options.get(key, [])
+            if offered and defaults[key] not in offered:
+                tail = defaults[key].split("\\")[-1].lower()
+                defaults[key] = next((o for o in offered if o.lower().replace("/", "\\").endswith(tail)), defaults[key])
+        return web.json_response({
+            "version": VERSION, "defaults": defaults, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
+            "models": self.catalog.models, "loras": self.catalog.loras, "families": self.family_defaults(),
+            "menu": self.store.read("menu", {"groups": [], "items": []}), "presets": self.store.read("presets", []),
+            "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
+            "recent": [self.job(r) for r in self.store.history(2**62, 12, "")]})
+
+    async def refresh(self, _: web.Request) -> web.Response:
+        await self.catalog.load(force=True)
+        return web.json_response({"models": len(self.catalog.models), "loras": len(self.catalog.loras)})
+
+    async def library(self, _: web.Request) -> web.Response:
+        await self.catalog.load()
+        return web.json_response(self.catalog.library)
+
+    async def words(self, request: web.Request) -> web.Response:
+        raw = await request.json()
+        await self.catalog.load()
+        rows = []
+        for row in raw.get("loras") or []:
+            with suppress(Bad):
+                rows.append(settings.lora_row(row))
+        return web.json_response(self.compose({"prompt": settings.text(raw.get("prompt")), "negative": settings.text(raw.get("negative")),
+                                               "loras": rows, "builder": settings.builder(raw.get("builder"))}))
+
+    async def save_menu(self, request: web.Request) -> web.Response:
+        change = await request.json()
+        menu = settings.change_menu(self.store.read("menu", {"groups": [], "items": []}), change, secrets.token_hex(6))
+        self.store.write("menu", menu)
+        await self.tell("lists", menu=menu)
+        return web.json_response(menu)
+
+    async def save_presets(self, request: web.Request) -> web.Response:
+        change = await request.json()
+        presets = settings.change_presets(self.store.read("presets", []), change)
+        self.store.write("presets", presets)
+        await self.tell("lists", presets=presets)
+        return web.json_response(presets)
+
+    async def save_notes(self, request: web.Request) -> web.Response:
+        raw = await request.json()
+        notes = self.store.read("models", {})
+        keep = {k: raw["values"][k] for k in ("steps", "cfg", "sampler", "scheduler", "clip", "clip_type", "vae") if k in raw.get("values") or {}} \
+            if raw.get("values") else None
+        if keep:
+            notes[str(raw["model"])] = keep
+        else:
+            notes.pop(str(raw["model"]), None)
+        self.store.write("models", notes)
+        return web.json_response(notes)
+
+    # ---------------------------------------------------------------- pictures
+    async def take(self, data: bytes) -> web.Response:
+        def convert() -> tuple[bytes, tuple[int, int]]:
+            with Image.open(io.BytesIO(data)) as im:
+                im = ImageOps.exif_transpose(im)
+                im = im.convert("RGB")
+                out = io.BytesIO()
+                im.save(out, "PNG", compress_level=3)
+                return out.getvalue(), im.size
+        try:
+            png, size = await asyncio.to_thread(convert)
+        except Exception:
+            raise Bad("這個檔案不是可以讀的圖片。") from None
+        name = await self.comfy.upload(png, hashlib.sha256(png).hexdigest()[:20] + ".png", "image/png")
+        return web.json_response({"name": name, "width": size[0], "height": size[1]})
+
+    async def upload(self, request: web.Request) -> web.Response:
+        return await self.take(await request.read())
+
+    def find(self, request: web.Request) -> tuple[str, int, dict[str, Any]]:
+        job_id, index = request.match_info["job"], int(request.match_info["index"])
+        images = (self.store.get(job_id) or {}).get("images") or (self.live.get(job_id) or {}).get("images") or []
+        if index >= len(images):
+            raise web.HTTPNotFound()
+        return job_id, index, images[index]
+
+    async def reuse(self, request: web.Request) -> web.Response:
+        _, _, image = self.find(request)
+        data, _ = await self.comfy.fetch("/view", self.picture(image))
+        return await self.take(data)
+
+    async def image(self, request: web.Request) -> web.Response:
+        _, _, image = self.find(request)
+        data, kind = await self.comfy.fetch("/view", self.picture(image))
+        headers = {"Cache-Control": "private, max-age=86400"}
+        if request.query.get("download"):
+            headers["Content-Disposition"] = f'attachment; filename="{Path(image["filename"]).name}"'
+        return web.Response(body=data, content_type=kind, headers=headers)
+
+    async def thumb(self, request: web.Request) -> web.StreamResponse:
+        job_id, index, _ = self.find(request)
+        path = self.store.folder / "thumbs" / f"{job_id}_{index}.webp"
+        if path.is_file():
+            return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+        return await self.image(request)
+
+    async def input_image(self, request: web.Request) -> web.Response:
+        name = request.query.get("name", "")
+        folder, _, file = name.rpartition("/")
+        if folder != "darkarts" or not file or "\\" in file or ".." in file:
+            raise web.HTTPNotFound()
+        data, kind = await self.comfy.fetch("/view", {"filename": file, "subfolder": folder, "type": "input"})
+        return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def preview(self, request: web.Request) -> web.Response:
+        """A model's or LoRA's picture from LoRA Manager. Only names from the list are looked up."""
+        url = self.catalog.previews.get(request.query.get("kind", "l") + request.query.get("name", ""))
+        if not url or not url.startswith("/api/lm/previews"):
+            raise web.HTTPNotFound()
+        data, kind = await self.comfy.fetch(url)
+        return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def history(self, request: web.Request) -> web.Response:
+        before = int(request.query.get("before") or 2**62)
+        return web.json_response([self.job(r) for r in self.store.history(before, 40, request.query.get("q", ""))])
+
+    async def forget(self, request: web.Request) -> web.Response:
+        self.store.remove(str((await request.json()).get("id")))
+        return web.json_response({"ok": True})
+
+    # ---------------------------------------------------------------- web plumbing
+    async def socket(self, request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=30)
+        await ws.prepare(request)
+        client = Client(ws)
+        client.put(json.dumps({"type": "hello", "online": self.comfy.online, "jobs": [self.public(j) for j in self.live.values()],
+                               "recent": [self.job(r) for r in self.store.history(2**62, 12, "")]}, ensure_ascii=False))
+        self.clients.add(client)
+        sender = asyncio.create_task(client.run())
+        try:
+            async for message in ws:
+                if message.type == WSMsgType.ERROR:
+                    break
+        finally:
+            self.clients.discard(client)
+            sender.cancel()
+        return ws
+
+    async def index(self, _: web.Request) -> web.Response:
+        page = (ROOT / "static" / "index.html").read_text(encoding="utf-8").replace("{{v}}", VERSION)
+        return web.Response(text=page, content_type="text/html")
+
+    def web(self) -> web.Application:
+        named = {(urlsplit("//" + h.split("://")[-1]).hostname or "").lower() for h in self.config.get("allowed_hosts", [])} - {""}
+        allowed = LOCAL | named
+
+        @web.middleware
+        async def guard(request: web.Request, handler: Any) -> web.StreamResponse:
+            # Another web page must not be able to use this one (DNS rebinding, cross-site requests).
+            host = (urlsplit("//" + request.host).hostname or "").lower()
+            if host not in allowed:
+                return web.Response(status=403, text="This address is not allowed. Add it to allowed_hosts in config.json.")
+            origin = request.headers.get("Origin")
+            source = urlsplit(origin or "")
+            if origin and (request.method != "GET" or request.path == "/ws") and source.netloc.lower() != request.host.lower() \
+                    and (source.hostname or "").lower() not in named:   # a proxy may show another Host than the browser does
+                return web.Response(status=403, text="Cross-site request refused.")
+            try:
+                response = await handler(request)
+            except Bad as error:
+                return web.json_response({"error": str(error)}, status=400)
+            except ComfyError as error:
+                return web.json_response({"error": str(error)}, status=502)
+            except (json.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError):
+                return web.json_response({"error": "送出的資料格式不對，請重新整理頁面再試。"}, status=400)
+            if request.path == "/" or request.path.startswith("/static/"):
+                response.headers["Cache-Control"] = "no-cache"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            return response
+
+        app = web.Application(middlewares=[guard], client_max_size=MAX_UPLOAD)
+        app.on_startup.append(self.start)
+        app.on_shutdown.append(self.stop)
+        app.add_routes([
+            web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
+            web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library),
+            web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
+            web.post("/api/menu", self.save_menu), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
+            web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),
+            web.get("/api/history", self.history), web.post("/api/history/remove", self.forget),
+            web.get(r"/api/image/{job}/{index:\d+}", self.image), web.get(r"/api/thumb/{job}/{index:\d+}", self.thumb),
+            web.post(r"/api/reuse/{job}/{index:\d+}", self.reuse),
+        ])
+        return app

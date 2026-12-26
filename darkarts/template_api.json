@@ -1,0 +1,1188 @@
+{
+ "144": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Positive Prompt"
+  }
+ },
+ "145": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Negative Prompt"
+  }
+ },
+ "230": {
+  "inputs": {
+   "image": "example.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Load Image (I2I)"
+  }
+ },
+ "361": {
+  "inputs": {
+   "filename_prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%",
+   "file_format": "webp",
+   "compression": 15,
+   "save_output": true,
+   "images": [
+    "290:257",
+    0
+   ],
+   "metadata_config": [
+    "290:360",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_MetadataImageSaver",
+  "_meta": {
+   "title": "Final Result - DaSiWa Metadata Image Saver"
+  }
+ },
+ "363": {
+  "inputs": {
+   "filename_prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%",
+   "file_format": "webp",
+   "compression": 15,
+   "save_output": false,
+   "images": [
+    "290:279",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_MetadataImageSaver",
+  "_meta": {
+   "title": "1st Pass - DaSiWa Metadata Image Saver"
+  }
+ },
+ "364": {
+  "inputs": {
+   "filename_prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%",
+   "file_format": "webp",
+   "compression": 15,
+   "save_output": false,
+   "images": [
+    "290:829",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_MetadataImageSaver",
+  "_meta": {
+   "title": "2nd Pass - DaSiWa Metadata Image Saver"
+  }
+ },
+ "365": {
+  "inputs": {
+   "filename_prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%",
+   "file_format": "webp",
+   "compression": 15,
+   "save_output": false,
+   "images": [
+    "290:830",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_MetadataImageSaver",
+  "_meta": {
+   "title": "3rd Pass - DaSiWa Metadata Image Saver"
+  }
+ },
+ "854": {
+  "inputs": {
+   "style": "Booru",
+   "seed": 0,
+   "token_budget": 200,
+   "selection_state": "{}",
+   "reroll": 0,
+   "auto_reroll": false,
+   "positive_input": [
+    "144",
+    0
+   ],
+   "negative_input": [
+    "145",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_WildcardPresetPromptBuilder",
+  "_meta": {
+   "title": "DaSiWa Wildcard & Preset Prompt Builder"
+  }
+ },
+ "872": {
+  "inputs": {
+   "stack_data": "[{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1}]",
+   "model_type": "Basic",
+   "use_cache": false,
+   "model": [
+    "290:883",
+    0
+   ],
+   "clip": [
+    "290:264",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_LTX2LoraLoader",
+  "_meta": {
+   "title": "Lora 1st Pass"
+  }
+ },
+ "873": {
+  "inputs": {
+   "stack_data": "[{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1}]",
+   "model_type": "Basic",
+   "use_cache": false,
+   "model": [
+    "290:883",
+    0
+   ],
+   "clip": [
+    "872",
+    1
+   ]
+  },
+  "class_type": "DaSiWa_LTX2LoraLoader",
+  "_meta": {
+   "title": "Lora 2nd Pass"
+  }
+ },
+ "874": {
+  "inputs": {
+   "stack_data": "[{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1},{\"on\":true,\"lora\":\"None\",\"str\":1,\"vs\":1,\"as\":1}]",
+   "model_type": "Basic",
+   "use_cache": false,
+   "model": [
+    "290:883",
+    0
+   ],
+   "clip": [
+    "873",
+    1
+   ]
+  },
+  "class_type": "DaSiWa_LTX2LoraLoader",
+  "_meta": {
+   "title": "Lora 3rd Pass"
+  }
+ },
+ "884": {
+  "inputs": {
+   "seed_value": 0,
+   "seed_control_state": "{}"
+  },
+  "class_type": "DaSiWa_SeedControl",
+  "_meta": {
+   "title": "Seed Control"
+  }
+ },
+ "290:239": {
+  "inputs": {
+   "value": 3.5
+  },
+  "class_type": "PrimitiveFloat",
+  "_meta": {
+   "title": "CFG"
+  }
+ },
+ "290:248": {
+  "inputs": {
+   "sampler_name": "er_sde"
+  },
+  "class_type": "KSamplerSelect",
+  "_meta": {
+   "title": "K採樣器選擇"
+  }
+ },
+ "290:237": {
+  "inputs": {
+   "noise": [
+    "884",
+    1
+   ],
+   "guider": [
+    "290:238",
+    0
+   ],
+   "sampler": [
+    "290:248",
+    0
+   ],
+   "sigmas": [
+    "290:241",
+    0
+   ],
+   "latent_image": [
+    "290:289",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "SamplerCustomAdvanced"
+  }
+ },
+ "290:733": {
+  "inputs": {
+   "value": 1.3
+  },
+  "class_type": "PrimitiveFloat",
+  "_meta": {
+   "title": "Refiner Scale Factor"
+  }
+ },
+ "290:267": {
+  "inputs": {
+   "samples": [
+    "290:256",
+    1
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE 解碼"
+  }
+ },
+ "290:272": {
+  "inputs": {
+   "upscale_model": [
+    "290:265",
+    0
+   ],
+   "image": [
+    "290:901",
+    0
+   ]
+  },
+  "class_type": "ImageUpscaleWithModel",
+  "_meta": {
+   "title": "圖片放大（使用模型）"
+  }
+ },
+ "290:269": {
+  "inputs": {
+   "samples": [
+    "290:250",
+    1
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE 解碼"
+  }
+ },
+ "290:247": {
+  "inputs": {
+   "cfg": [
+    "290:239",
+    0
+   ],
+   "model": [
+    "873",
+    0
+   ],
+   "positive": [
+    "290:259",
+    0
+   ],
+   "negative": [
+    "290:260",
+    0
+   ]
+  },
+  "class_type": "CFGGuider",
+  "_meta": {
+   "title": "CFGGuider"
+  }
+ },
+ "290:246": {
+  "inputs": {
+   "pixels": [
+    "290:827",
+    0
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "VAE 編碼"
+  }
+ },
+ "290:278": {
+  "inputs": {
+   "source": [
+    "290:262",
+    1
+   ]
+  },
+  "class_type": "PreviewAny",
+  "_meta": {
+   "title": "預覽任意"
+  }
+ },
+ "290:265": {
+  "inputs": {
+   "model_name": "2x-AnimeSharpV4_RCAN.safetensors"
+  },
+  "class_type": "UpscaleModelLoader",
+  "_meta": {
+   "title": "載入放大模型"
+  }
+ },
+ "290:264": {
+  "inputs": {
+   "clip_name": "anima\\qwen_3_06b_base.safetensors",
+   "type": "qwen_image",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "載入 CLIP"
+  }
+ },
+ "290:285": {
+  "inputs": {
+   "vae_name": "qwen_image_vae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "載入 VAE"
+  }
+ },
+ "290:251": {
+  "inputs": {
+   "pixels": [
+    "290:834",
+    0
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "VAE 編碼"
+  }
+ },
+ "290:255": {
+  "inputs": {
+   "scheduler": "simple",
+   "steps": [
+    "290:252",
+    1
+   ],
+   "denoise": [
+    "290:271",
+    0
+   ],
+   "model": [
+    "874",
+    0
+   ]
+  },
+  "class_type": "BasicScheduler",
+  "_meta": {
+   "title": "BasicScheduler"
+  }
+ },
+ "290:256": {
+  "inputs": {
+   "noise": [
+    "884",
+    1
+   ],
+   "guider": [
+    "290:253",
+    0
+   ],
+   "sampler": [
+    "290:248",
+    0
+   ],
+   "sigmas": [
+    "290:255",
+    0
+   ],
+   "latent_image": [
+    "290:251",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "SamplerCustomAdvanced"
+  }
+ },
+ "290:253": {
+  "inputs": {
+   "cfg": [
+    "290:239",
+    0
+   ],
+   "model": [
+    "874",
+    0
+   ],
+   "positive": [
+    "290:259",
+    0
+   ],
+   "negative": [
+    "290:260",
+    0
+   ]
+  },
+  "class_type": "CFGGuider",
+  "_meta": {
+   "title": "CFGGuider"
+  }
+ },
+ "290:252": {
+  "inputs": {
+   "expression": "round(a * b)",
+   "values.a": [
+    "290:263",
+    0
+   ],
+   "values.b": [
+    "290:271",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Steps"
+  }
+ },
+ "290:281": {
+  "inputs": {
+   "source": [
+    "290:252",
+    1
+   ]
+  },
+  "class_type": "PreviewAny",
+  "_meta": {
+   "title": "預覽任意"
+  }
+ },
+ "290:834": {
+  "inputs": {
+   "size_mode": "Multiplier",
+   "aspect_mode": "Fill and crop",
+   "target_width": [
+    "290:807",
+    0
+   ],
+   "target_height": [
+    "290:807",
+    1
+   ],
+   "scale_multiplier": [
+    "290:733",
+    0
+   ],
+   "interpolation": "Lanczos",
+   "gamma_correct": true,
+   "divisible_by": 1,
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "batch_size": 0,
+   "max_batch_megapixels": 16,
+   "cache_size": 64,
+   "image": [
+    "290:900",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_TorchResize",
+  "_meta": {
+   "title": "DaSiWa Torch Resize"
+  }
+ },
+ "290:829": {
+  "inputs": {
+   "size_mode": "Target resolution",
+   "aspect_mode": "Fill and crop",
+   "target_width": [
+    "290:807",
+    0
+   ],
+   "target_height": [
+    "290:807",
+    1
+   ],
+   "scale_multiplier": 2,
+   "interpolation": "Lanczos",
+   "gamma_correct": true,
+   "divisible_by": 1,
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "batch_size": 0,
+   "max_batch_megapixels": 16,
+   "cache_size": 64,
+   "image": [
+    "290:269",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_TorchResize",
+  "_meta": {
+   "title": "DaSiWa Torch Resize"
+  }
+ },
+ "290:830": {
+  "inputs": {
+   "size_mode": "Target resolution",
+   "aspect_mode": "Fill and crop",
+   "target_width": [
+    "290:807",
+    0
+   ],
+   "target_height": [
+    "290:807",
+    1
+   ],
+   "scale_multiplier": 2,
+   "interpolation": "Lanczos",
+   "gamma_correct": true,
+   "divisible_by": 1,
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "batch_size": 0,
+   "max_batch_megapixels": 16,
+   "cache_size": 64,
+   "image": [
+    "290:267",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_TorchResize",
+  "_meta": {
+   "title": "DaSiWa Torch Resize"
+  }
+ },
+ "290:249": {
+  "inputs": {
+   "scheduler": "simple",
+   "steps": [
+    "290:262",
+    1
+   ],
+   "denoise": [
+    "290:271",
+    0
+   ],
+   "model": [
+    "873",
+    0
+   ]
+  },
+  "class_type": "BasicScheduler",
+  "_meta": {
+   "title": "BasicScheduler"
+  }
+ },
+ "290:271": {
+  "inputs": {
+   "value": 0.3
+  },
+  "class_type": "PrimitiveFloat",
+  "_meta": {
+   "title": "Refiner percentage"
+  }
+ },
+ "290:238": {
+  "inputs": {
+   "cfg": [
+    "290:239",
+    0
+   ],
+   "model": [
+    "872",
+    0
+   ],
+   "positive": [
+    "290:259",
+    0
+   ],
+   "negative": [
+    "290:260",
+    0
+   ]
+  },
+  "class_type": "CFGGuider",
+  "_meta": {
+   "title": "CFGGuider"
+  }
+ },
+ "290:241": {
+  "inputs": {
+   "scheduler": "simple",
+   "steps": [
+    "290:263",
+    0
+   ],
+   "denoise": [
+    "290:295",
+    0
+   ],
+   "model": [
+    "872",
+    0
+   ]
+  },
+  "class_type": "BasicScheduler",
+  "_meta": {
+   "title": "BasicScheduler"
+  }
+ },
+ "290:883": {
+  "inputs": {
+   "enable_fp16_accumulation": true,
+   "model": [
+    "290:878",
+    0
+   ]
+  },
+  "class_type": "ModelPatchTorchSettings",
+  "_meta": {
+   "title": "Model Patch Torch Settings",
+   "cnr_id": "comfyui-kjnodes",
+   "ver": "1.2.6"
+  }
+ },
+ "290:878": {
+  "inputs": {
+   "attention": "comfy kitchen attention",
+   "model": [
+    "290:488",
+    0
+   ]
+  },
+  "class_type": "ModelAttentionBackend",
+  "_meta": {
+   "title": "模型注意力後端",
+   "cnr_id": "comfy-core"
+  }
+ },
+ "290:488": {
+  "inputs": {
+   "unet_name": "anima\\DaSiWa-ANIMA-ObsidianArchives-v2_int8_row-wise_convrot_runtime.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "載入擴散模型"
+  }
+ },
+ "290:263": {
+  "inputs": {
+   "value": 40
+  },
+  "class_type": "PrimitiveInt",
+  "_meta": {
+   "title": "Steps"
+  }
+ },
+ "290:259": {
+  "inputs": {
+   "text": [
+    "854",
+    0
+   ],
+   "clip": [
+    "874",
+    1
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "CLIP 文字編碼（提示詞）"
+  }
+ },
+ "290:260": {
+  "inputs": {
+   "text": [
+    "854",
+    1
+   ],
+   "clip": [
+    "874",
+    1
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "CLIP 文字編碼（提示詞）"
+  }
+ },
+ "290:297": {
+  "inputs": {
+   "value": 1
+  },
+  "class_type": "PrimitiveFloat",
+  "_meta": {
+   "title": "浮點數"
+  }
+ },
+ "290:298": {
+  "inputs": {
+   "value": 0.4
+  },
+  "class_type": "PrimitiveFloat",
+  "_meta": {
+   "title": "I2I Denoise Strength"
+  }
+ },
+ "290:295": {
+  "inputs": {
+   "switch": [
+    "290:299",
+    0
+   ],
+   "on_false": [
+    "290:297",
+    0
+   ],
+   "on_true": [
+    "290:298",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "切換"
+  }
+ },
+ "290:299": {
+  "inputs": {
+   "value": false
+  },
+  "class_type": "PrimitiveBoolean",
+  "_meta": {
+   "title": "布林值"
+  }
+ },
+ "290:279": {
+  "inputs": {
+   "samples": [
+    "290:237",
+    1
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE 解碼"
+  }
+ },
+ "290:287": {
+  "inputs": {
+   "pixels": [
+    "290:828",
+    0
+   ],
+   "vae": [
+    "290:285",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "VAE 編碼"
+  }
+ },
+ "290:289": {
+  "inputs": {
+   "switch": [
+    "290:299",
+    0
+   ],
+   "on_false": [
+    "290:286",
+    0
+   ],
+   "on_true": [
+    "290:287",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "切換"
+  }
+ },
+ "290:250": {
+  "inputs": {
+   "noise": [
+    "884",
+    1
+   ],
+   "guider": [
+    "290:247",
+    0
+   ],
+   "sampler": [
+    "290:248",
+    0
+   ],
+   "sigmas": [
+    "290:249",
+    0
+   ],
+   "latent_image": [
+    "290:246",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "SamplerCustomAdvanced"
+  }
+ },
+ "290:827": {
+  "inputs": {
+   "size_mode": "Multiplier",
+   "aspect_mode": "Fill and crop",
+   "target_width": [
+    "290:891",
+    0
+   ],
+   "target_height": [
+    "290:892",
+    0
+   ],
+   "scale_multiplier": [
+    "290:733",
+    0
+   ],
+   "interpolation": "Lanczos",
+   "gamma_correct": true,
+   "divisible_by": 1,
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "batch_size": 0,
+   "max_batch_megapixels": 16,
+   "cache_size": 64,
+   "image": [
+    "290:889",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_TorchResize",
+  "_meta": {
+   "title": "DaSiWa Torch Resize"
+  }
+ },
+ "290:286": {
+  "inputs": {
+   "width": [
+    "290:807",
+    0
+   ],
+   "height": [
+    "290:807",
+    1
+   ],
+   "batch_size": 1
+  },
+  "class_type": "EmptySD3LatentImage",
+  "_meta": {
+   "title": "EmptySD3LatentImage"
+  }
+ },
+ "290:807": {
+  "inputs": {
+   "resolution_preset": "0.83 MP - HD",
+   "no_scale": false,
+   "scale_from_image": false,
+   "aspect_preset_when_not_image": "3:4 - Photo",
+   "swap_aspect_when_not_image": false,
+   "custom_aspect_width": 16,
+   "custom_aspect_height": 9,
+   "mode": "WAN/LTX (Div32)",
+   "custom_divisor": 8,
+   "image": [
+    "230",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_ResolutionScaleCalculator",
+  "_meta": {
+   "title": "DaSiWa Resolution Scale Calculator"
+  }
+ },
+ "290:828": {
+  "inputs": {
+   "size_mode": "Target resolution",
+   "aspect_mode": "Fill and crop",
+   "target_width": [
+    "290:807",
+    0
+   ],
+   "target_height": [
+    "290:807",
+    1
+   ],
+   "scale_multiplier": 2,
+   "interpolation": "Lanczos",
+   "gamma_correct": true,
+   "divisible_by": 1,
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "batch_size": 0,
+   "max_batch_megapixels": 16,
+   "cache_size": 64,
+   "image": [
+    "230",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_TorchResize",
+  "_meta": {
+   "title": "DaSiWa Torch Resize"
+  }
+ },
+ "290:893": {
+  "inputs": {
+   "image": [
+    "230",
+    0
+   ]
+  },
+  "class_type": "GetImageSize",
+  "_meta": {
+   "title": "取得圖片尺寸"
+  }
+ },
+ "290:262": {
+  "inputs": {
+   "expression": "round(a * b)",
+   "values.a": [
+    "290:263",
+    0
+   ],
+   "values.b": [
+    "290:271",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Steps"
+  }
+ },
+ "290:892": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:893",
+    1
+   ],
+   "on_true": [
+    "290:807",
+    1
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "切換"
+  }
+ },
+ "290:889": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:828",
+    0
+   ],
+   "on_true": [
+    "290:279",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "切換"
+  }
+ },
+ "290:891": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:893",
+    0
+   ],
+   "on_true": [
+    "290:807",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "切換"
+  }
+ },
+ "290:360": {
+  "inputs": {
+   "save_workflow": true,
+   "model_hash": "",
+   "node_positive": [
+    "290:259",
+    0
+   ],
+   "node_negative": [
+    "290:260",
+    0
+   ],
+   "node_model": [
+    "290:488",
+    0
+   ],
+   "node_latent": [
+    "290:237",
+    1
+   ],
+   "node_noise": [
+    "884",
+    1
+   ],
+   "node_sigmas": [
+    "290:241",
+    0
+   ],
+   "node_sampler": [
+    "290:248",
+    0
+   ],
+   "text_positive": [
+    "854",
+    0
+   ],
+   "text_negative": [
+    "854",
+    1
+   ],
+   "text_steps": [
+    "290:263",
+    0
+   ],
+   "text_cfg": [
+    "290:239",
+    0
+   ],
+   "text_seed": [
+    "884",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_MetadataConfig",
+  "_meta": {
+   "title": "DaSiWa Metadata Config"
+  }
+ },
+ "290:257": {
+  "inputs": {
+   "denoise": false,
+   "denoise_quality": "Ultra",
+   "deblur": false,
+   "deblur_quality": "Ultra",
+   "upscale": "VSR",
+   "upscale_quality": "Ultra",
+   "resize_type": "Scale",
+   "scale": 2,
+   "megapixels": 2,
+   "width": 1920,
+   "height": 1080,
+   "divisible_by": "32",
+   "ratio_preset": "16:9",
+   "resize_method": "Center Crop (Fill)",
+   "device_id": 0,
+   "empty_cache": true,
+   "use_mmap": false,
+   "auto_unload_models": true,
+   "images": [
+    "290:902",
+    0
+   ]
+  },
+  "class_type": "DaSiWa_RTX_UpscalerRefiner",
+  "_meta": {
+   "title": "DaSiWa RTX Upscaler & Refiner"
+  }
+ },
+ "290:900": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:889",
+    0
+   ],
+   "on_true": [
+    "290:829",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Image after optional 2nd Pass"
+  }
+ },
+ "290:901": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:900",
+    0
+   ],
+   "on_true": [
+    "290:830",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Image after optional 3rd Pass"
+  }
+ },
+ "290:902": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "290:901",
+    0
+   ],
+   "on_true": [
+    "290:272",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Image after optional model upscale"
+  }
+ }
+}

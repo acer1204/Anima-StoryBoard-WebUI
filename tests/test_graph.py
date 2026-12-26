@@ -1,0 +1,131 @@
+"""python -m unittest discover -s tests"""
+import copy
+import importlib.util
+import json
+import random
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from darkarts import builder, graph, settings  # noqa: E402
+
+GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
+NODE = Path(__file__).parents[3] / "ComfyUI/custom_nodes/ComfyUI-DaSiWa-Nodes/nodes/nodes_wildcard_preset_prompt_builder.py"
+
+
+def plain(prompt):
+    """Without the parts that differ on purpose: titles, the seed's history and the unused builder numbers."""
+    out = {}
+    for key, node in prompt.items():
+        inputs = {k: v for k, v in node["inputs"].items() if k not in ("seed_control_state", "seed_value", "seed", "selection_state", "reroll")}
+        for name in ("stack_data",):
+            if name in inputs:
+                inputs[name] = json.loads(inputs[name])
+        out[key] = (node["class_type"], inputs)
+    return out
+
+
+def base(**changes):
+    s = copy.deepcopy(graph.DEFAULTS)
+    s.update(prompt="POS", negative="NEG", pass3=False)
+    s.update(changes)
+    return s
+
+
+class SameAsComfyUI(unittest.TestCase):
+    maxDiff = 3000
+
+    def test_all_switches(self):
+        for mask, want in GOLDEN["combos"].items():
+            m = int(mask)
+            s = base(**{k: bool(m >> i & 1) for i, k in enumerate(("pass1", "pass2", "pass3", "upmodel", "rtx", "attention"))})
+            for node in ("144", "145"):
+                want[node]["inputs"]["value"] = {"144": "POS", "145": "NEG"}[node]
+            self.assertEqual(plain(graph.build(s, 5, "example.png")), plain(want), f"switches {m:06b}")
+
+    def test_values(self):
+        want = GOLDEN["values"]
+        row = next(r for r in json.loads(want["873"]["inputs"]["stack_data"]) if r["lora"] != "None")
+        s = base(i2i=True, from_image=True, swap=True, rtx_denoise=True, cfg=4.5, steps=33, refine=0.35, refine_scale=1.5,
+                 i2i_strength=0.55, rtx_scale=1.5, scheduler="beta", sampler="euler",
+                 loras=[{"lora": row["lora"], "on": True, "weight": row["str"], "passes": [False, True, False]}])
+        got = graph.build(s, 5, "example.png")
+        stack = lambda p: sorted(json.dumps(r, sort_keys=True) for r in json.loads(p["873"]["inputs"]["stack_data"]))
+        self.assertEqual(stack(got), stack(want))   # the slot number makes no difference
+        got["873"]["inputs"]["stack_data"] = want["873"]["inputs"]["stack_data"]
+        want["144"]["inputs"]["value"], want["145"]["inputs"]["value"] = "POS", "NEG"
+        self.assertEqual(plain(got), plain(want))
+
+    def test_workflow_in_picture(self):
+        s = base(steps=33, pass3=True, model="krea2\\x.safetensors", image="darkarts/a.png")
+        w = graph.workflow(s, graph.build(s, 2**63 + 7, "darkarts/a.png"))
+        nodes = {n["id"]: n for n in w["nodes"]}
+        self.assertEqual(nodes[290]["widgets_values_named"]["value_1"], 33)
+        self.assertEqual(nodes[290]["widgets_values"][3], 33)
+        self.assertEqual(nodes[290]["widgets_values"][12], True)
+        self.assertEqual(nodes[290]["widgets_values"][19], "krea2\\x.safetensors")
+        self.assertEqual(nodes[144]["widgets_values"], ["POS"])
+        self.assertEqual(nodes[884]["widgets_values"][0], 2**63 + 7)
+        self.assertEqual(json.loads(nodes[884]["widgets_values"][1])["last_seed"], str(2**63 + 7))
+
+
+@unittest.skipUnless(NODE.exists(), "node pack not here")
+class SameAsPromptBuilder(unittest.TestCase):
+    def test_random_choices(self):
+        spec = importlib.util.spec_from_file_location("node", NODE)
+        node = importlib.util.module_from_spec(spec)
+        sys.path = [p for p in sys.path if "custom_nodes" not in p]
+        spec.loader.exec_module(node)
+        library = node._load_library()
+        keys = [f"{c}/{s['subject']}/{k}" for c, subs in library.items() for s in subs for k in ("wildcards", "presets")]
+        rng = random.Random(4)
+        for _ in range(300):
+            state = {k: {"enabled": rng.random() < 0.8, "weight": rng.choice([1, 1, 0.8, 1.25, 2])} for k in rng.sample(keys, rng.randint(0, 40))}
+            b = settings.builder({"style": rng.choice(["Booru", "Natural Language"]), "seed": rng.getrandbits(32), "reroll": rng.randint(0, 99),
+                                  "budget": rng.choice([5, 40, 200, 10000]), "state": state})
+            want = node.build_prompts(library, b["style"], b["seed"], b["reroll"], b["budget"], b["state"])
+            got = builder.compose(library, b)
+            self.assertEqual((got["positive"], got["negative"], got["positive_tokens"], got["negative_tokens"]), want)
+
+
+class Checks(unittest.TestCase):
+    OPTIONS = {k: [graph.DEFAULTS[k]] for k in settings.NAMES} | {"lora": ["A\\b.safetensors"]}
+
+    def test_defaults_pass(self):
+        self.assertEqual(settings.clean({}, self.OPTIONS)["steps"], 40)
+
+    def test_refusals(self):
+        for raw in ({"steps": 0}, {"cfg": "x"}, {"cfg": float("nan")}, {"model": "no"}, {"i2i": True}, {"pass1": False}, {"seed": "-1"},
+                    {"prefix": "../x"}, {"prefix": "C:/x"}, {"loras": [{"lora": "gone"}]}, {"loras": [{"lora": "A\\b.safetensors", "weight": 9}]}):
+            with self.assertRaises(settings.Bad, msg=str(raw)):
+                settings.clean(raw, self.OPTIONS)
+
+    def test_lora_passes(self):
+        rows = [settings.lora_row({"lora": "a", "weight": 0.7, "passes": [True, False, True]}),
+                settings.lora_row({"lora": "b", "weight": 1, "each": [1, 0.5, 0.2]}), settings.lora_row({"lora": "c", "on": False})]
+        used = [[(r["lora"], r["str"]) for r in stack if r["lora"] != "None"] for stack in graph.lora_stacks(rows)]
+        self.assertEqual(used, [[("a", 0.7), ("b", 1)], [("b", 0.5)], [("a", 0.7), ("b", 0.2)]])
+
+    def test_menu_changes(self):
+        m = {"groups": [], "items": []}
+        m = settings.change_menu(m, {"do": "save", "item": {"lora": "a", "name": "A", "group": "G", "trigger": "x"}}, "1")
+        m = settings.change_menu(m, {"do": "save", "item": {"lora": "b", "name": "B"}}, "2")   # from another page
+        self.assertEqual(([i["name"] for i in m["items"]], m["groups"]), (["A", "B"], ["G"]))
+        m = settings.change_menu(m, {"do": "rename group", "old": "G", "name": "H"}, "3")
+        m = settings.change_menu(m, {"do": "save", "item": {**m["items"][0], "weight": 0.72}}, "4")
+        self.assertEqual((m["groups"], m["items"][0]["group"], m["items"][0]["weight"], len(m["items"])), (["H"], "H", 0.72, 2))
+        m = settings.change_menu(m, {"do": "remove group", "old": "H"}, "5")
+        m = settings.change_menu(m, {"do": "remove", "id": "2"}, "6")
+        self.assertEqual((m["groups"], [(i["name"], i["group"]) for i in m["items"]]), ([], [("A", "")]))
+
+    def test_presets(self):
+        p = settings.change_presets([], {"name": "a", "settings": {"x": 1}})
+        p = settings.change_presets(p, {"name": "b", "settings": {}})
+        p = settings.change_presets(p, {"name": "a", "settings": {"x": 2}})
+        self.assertEqual([(i["name"], i["settings"].get("x")) for i in p], [("a", 2), ("b", None)])
+        self.assertEqual([i["name"] for i in settings.change_presets(p, {"do": "remove", "name": "a"})], ["b"])
+
+
+if __name__ == "__main__":
+    unittest.main()

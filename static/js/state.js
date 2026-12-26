@@ -1,0 +1,129 @@
+// The page's data: settings (kept in this browser) and what the server knows.
+export const S = {};
+export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, families: {}, presets: [], notes: {}, defaults: {} };
+export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
+
+const KEY = 'darkarts.settings';
+const listeners = new Map();
+export const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); };
+export const emit = (name, value) => [...listeners.get(name) || []].forEach(fn => fn(value));
+
+export async function api(path, { method = 'GET', body, raw } = {}) {
+  let response;
+  try {
+    response = await fetch(path, { method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+  } catch { throw new Error('連不到 DarkArts 的程式，請確認黑色視窗還開著。'); }
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = {}; }
+  if (!response.ok) throw new Error(data.error || `伺服器回應 ${response.status}`);
+  return data;
+}
+
+let timer;
+let dirty = false;      // nothing is written before the first change, so a slow start can never wipe old settings
+export function save() {
+  dirty = true;
+  clearTimeout(timer);
+  timer = setTimeout(flush, 200);
+  emit('settings');
+}
+export function flush() { clearTimeout(timer); if (!dirty) return; dirty = false; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window */ } }
+export const set = changes => { Object.assign(S, changes); save(); };
+
+export function apply(settings) {
+  const known = Object.fromEntries(Object.entries(settings).filter(([k]) => k in D.defaults));
+  for (const key of Object.keys(S)) delete S[key];
+  Object.assign(S, structuredClone(D.defaults), structuredClone(known));
+  S.builder = { ...structuredClone(D.defaults.builder), ...S.builder };
+  save();
+}
+
+export async function load(first) {
+  const data = await api('/api/init');
+  const { jobs, recent, online, ...lists } = data;
+  Object.assign(D, lists);
+  if (!first) return;      // later on, jobs and pictures come over the websocket only: this answer may be older
+  live.online = online;
+  live.jobs = new Map(jobs.map(j => [j.id, j]));
+  live.recent = recent;
+  live.last = recent[0] || null;
+  apply(stored());
+  dirty = false;
+}
+function stored() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+// Another tab changed the settings: show the same here, so the older tab cannot overwrite the newer one.
+window.addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue || !D.defaults.model) return;
+  clearTimeout(timer);
+  apply(stored());
+  clearTimeout(timer);
+  dirty = false;
+  emit('redraw');
+});
+
+export const model = name => D.models.find(m => m.name === name);
+export const lora = name => D.loras.find(l => l.name === name);
+export const family = () => model(S.model)?.family || 'other';
+export const familyName = key => D.families[key]?.name || '';
+
+// ---- picture size: the same calculation as the workflow's node (32-pixel steps)
+export const RATIOS = { '1:1 - Square': [1, 1], '2:3 - Classic': [2, 3], '3:4 - Photo': [3, 4], '5:8 - Tall': [5, 8], '9:16 - Social': [9, 16], '9:21 - Cinema': [9, 21], CUSTOM: [16, 9] };
+const NAMED = { '144p': .0352, '240p': .0977, '360p': .22, '480p': .391, '540p': .494, '576p': .396, '720p': .879, '900p': 1.373, '1024p': 1, '1080p': 1.978, '1152p': 2.25, '1440p': 3.516, '2160p': 7.91, '2K': 3.906, '4K': 7.91 };
+const even = v => { const f = Math.floor(v); return v - f === .5 ? f + f % 2 : Math.round(v); };
+export function size(s = S) {
+  let [w, h] = RATIOS[s.aspect] || [1, 1];
+  if (s.from_image && s.image) { if (!s.image_size) return null; [w, h] = s.image_size; } else if (s.swap) [w, h] = [h, w];
+  const pixels = (NAMED[s.resolution] ?? parseFloat(s.resolution)) * 1048576;
+  const one = v => Math.max(32, even(v / 32) * 32);
+  return [one(Math.sqrt(pixels * w / h)), one(Math.sqrt(pixels * h / w))];
+}
+export function finalSize(s = S) {
+  const base = size(s);
+  const factor = (s.upmodel ? 2 : 1) * (s.rtx ? s.rtx_scale : 1);
+  return base && base.map(v => Math.round(v * factor));
+}
+
+export const QUALITY = [
+  { id: 'draft', name: '草稿', hint: '最快，先看構圖', set: { pass1: true, pass2: false, pass3: false, upmodel: false, rtx: false } },
+  { id: 'normal', name: '標準', hint: '作者的預設', set: { pass1: true, pass2: true, pass3: false, upmodel: false, rtx: true } },
+  { id: 'fine', name: '精細', hint: '多精修一次', set: { pass1: true, pass2: true, pass3: true, upmodel: false, rtx: true } },
+  { id: 'huge', name: '超大', hint: '精細再放大 2 倍', set: { pass1: true, pass2: true, pass3: true, upmodel: true, rtx: true } },
+];
+export const quality = () => QUALITY.find(q => Object.entries(q.set).every(([k, v]) => k === 'pass1' || S[k] === v))?.id || 'custom';
+
+export const picked = () => Object.values(S.builder.state).filter(i => i.enabled).length;
+
+// ---- LoRA list of the current picture
+export function addLora(item) {
+  if (S.loras.some(r => r.lora === item.lora)) return false;
+  S.loras.push({ lora: item.lora, name: item.name, on: true, weight: item.weight ?? 1, trigger: item.trigger ?? '', use_trigger: true, passes: [...(item.passes || [true, true, true])] });
+  save();
+  return true;
+}
+export const dropLora = name => { S.loras = S.loras.filter(r => r.lora !== name); save(); };
+export const fromFile = l => ({ lora: l.name, name: l.title, weight: 1, trigger: l.words[0] || '', passes: [true, true, true] });
+
+// ---- changing the model also changes the files that belong to it
+export function useModel(name) {
+  const before = structuredClone(Object.fromEntries(['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler'].map(k => [k, S[k]])));
+  const beforeStyle = S.builder.style;
+  const next = model(name);
+  const defaults = D.families[next?.family];
+  const changes = { model: name };
+  if (defaults) S.builder.style = defaults.style;
+  let text = `已換成 ${next?.label || name}`;
+  if (D.notes[name]) {
+    Object.assign(changes, D.notes[name]);
+    text += '，並套用你記住的設定';
+  } else if (name === D.defaults.model) {
+    for (const k of Object.keys(before)) changes[k] = D.defaults[k];
+  } else if (defaults && next.family !== model(before.model)?.family) {
+    for (const k of ['clip', 'clip_type', 'vae', 'steps', 'cfg']) if (defaults[k]) changes[k] = defaults[k];
+    text += `，編碼器、步數（${defaults.steps}）和 CFG（${defaults.cfg}）也一起換了`;
+    if (next.family === 'krea2' && !next.turbo) text += '。檔名看不出是不是 Turbo 版；如果是 RAW 版，請改成 50 步、CFG 3.5';
+  } else if (!defaults) text += '。這個工作流不一定能用這種模型，編碼器和 VAE 要自己選';
+  set(changes);
+  return { text, undo: () => { S.builder.style = beforeStyle; set(before); emit('redraw'); } };
+}
