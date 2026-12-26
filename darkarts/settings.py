@@ -1,11 +1,12 @@
 """Checks what the page sends, so that a wrong value gives a clear sentence and not a failed run."""
 from __future__ import annotations
 
+import copy
 import math
 import re
 from typing import Any
 
-from .graph import DEFAULTS, MAX_SEED
+from .graph import DEFAULTS, MAX_SEED, START
 
 NAMES = {"model": "模型", "clip": "文字編碼器", "clip_type": "編碼器類型", "vae": "VAE", "sampler": "取樣器",
          "scheduler": "排程", "upmodel_name": "放大模型", "resolution": "解析度", "aspect": "比例",
@@ -31,6 +32,27 @@ def number(value: Any, low: float, high: float, name: str) -> float:
 
 def text(value: Any, limit: int = 20000) -> str:
     return str(value or "")[:limit]
+
+
+def installed(name: str, offered: list[str]) -> str | None:
+    """The same file may be in another folder. Nothing is known while ComfyUI is away, so the name is kept then."""
+    if not offered or name in offered:
+        return name
+    tail = name.split("\\")[-1].lower()
+    return next((o for o in offered if re.split(r"[\\/]", o)[-1].lower() == tail), None)
+
+
+def defaults(options: dict[str, list[str]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The author's values, and what the page starts with."""
+    author = copy.deepcopy(DEFAULTS)
+    for key in ("model", "clip", "vae", "upmodel_name"):
+        author[key] = installed(author[key], options.get(key, [])) or author[key]
+    start = {**copy.deepcopy(author), **copy.deepcopy(START)}
+    start["model"] = installed(START["model"], options.get("model", []))
+    if not start["model"]:      # its steps and words belong to that model
+        return author, copy.deepcopy(author)
+    start["loras"] = [{**r, "lora": name} for r in start["loras"] if (name := installed(r["lora"], options.get("lora", [])))]
+    return author, start
 
 
 def lora_row(row: Any) -> dict[str, Any]:

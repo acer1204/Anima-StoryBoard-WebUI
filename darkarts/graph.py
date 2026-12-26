@@ -36,6 +36,17 @@ DEFAULTS: dict[str, Any] = {
     "format": "webp", "compression": 15, "prefix": "image/%date:yyyy-MM-dd%/%date:hhmmss%", "keep_steps": False, "autosave": False,
 }
 
+# What the page itself starts with (the owner's choice for anime style); everything else is as above.
+START: dict[str, Any] = {
+    "model": "anima\\anime\\Screen-chanTV_merge_Anima-v2.0.safetensors", "steps": 30, "cfg": 5.0,
+    "prompt": "newest, very awa, masterpiece, high quality, high resolution, amazing quality, best quality, good lighting, detailed eyes, "
+              "anime coloring, anime screencap, ",
+    "negative": "worst quality, bad quality, low quality, lowres, scan artifacts, jpeg artifacts, sketch, artifacts, signature, username, text, logo, "
+                "bad anatomy, artist name, artist logo, extra limbs, extra digit, extra legs, extra arms, 3D, realistic",
+    "loras": [{"lora": "Anima\\anime\\BAS5.safetensors", "name": "BAS5", "on": True, "weight": 0.6, "trigger": "", "use_trigger": True,
+               "passes": [True, True, True]}],
+}
+
 OFF = {
     "pass1": ["237", "238", "241", "279"],
     "pass2": ["269", "247", "246", "278", "829", "249", "250", "827", "262"],

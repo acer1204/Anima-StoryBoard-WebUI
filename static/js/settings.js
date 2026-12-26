@@ -1,6 +1,6 @@
 // Things that are set once and rarely touched.
 import { h, toast, fail, ask, askText, slider, select, toggle } from './ui.js';
-import { S, D, api, set, apply, emit, load, model } from './state.js';
+import { S, D, api, set, apply, emit, load, model, startWords } from './state.js';
 import { chooseModel } from './generate.js';
 
 const NOTE = ['steps', 'cfg', 'sampler', 'scheduler', 'clip', 'clip_type', 'vae'];
@@ -50,8 +50,8 @@ export function page() {
     card('其他', `版本 ${D.version}`,
       h('div', { class: 'row wrap' }, h('button', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { const n = await api('/api/refresh', { method: 'POST', body: {} }); await load(false); emit('redraw'); toast(`找到 ${n.models} 個模型、${n.loras} 個 LoRA`); } catch (error) { fail(error); b.disabled = false; } } }, '重新讀取模型和 LoRA'),
         h('button', { type: 'button', onclick: async () => {
-          if (!await ask('還原作者預設', '步數、模型、精修等設定會變回工作流作者的預設。你寫的提示詞、LoRA 選單和常用設定不會動。', '還原')) return;
-          const { prompt, negative, builder } = structuredClone(S);
-          apply({ prompt, negative, builder }); emit('redraw'); toast('已還原');
-        } }, '還原作者預設')))));
+          if (!await ask('還原預設值', `模型、步數、精修、LoRA 等設定會變回預設（${[model(D.start.model)?.label || D.start.model, ...D.start.loras.map(r => r.name)].join('＋')}）。你寫的提示詞會留著，只補上缺少的畫質詞。LoRA 選單和常用設定不會動。`, '還原')) return;
+          const old = structuredClone(S);
+          apply({ ...D.start, ...startWords(), builder: old.builder }); emit('redraw'); toast('已還原', { label: '復原', run: () => { apply(old); emit('redraw'); } });
+        } }, '還原預設值')))));
 }

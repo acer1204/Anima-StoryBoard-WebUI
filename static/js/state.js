@@ -1,9 +1,10 @@
 // The page's data: settings (kept in this browser) and what the server knows.
 export const S = {};
-export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, presets: [], notes: {}, defaults: {} };
+export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, presets: [], notes: {}, defaults: {}, start: {} };   // defaults: the author's values, start: what the page begins with
 export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
 
 const KEY = 'darkarts.settings';
+const STARTED = 'darkarts.start';      // this browser has been given the page's own defaults once
 const listeners = new Map();
 export const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); };
 export const emit = (name, value) => [...listeners.get(name) || []].forEach(fn => fn(value));
@@ -52,8 +53,30 @@ export async function load(first) {
   live.last = recent[0] || null;
   const old = stored();
   if (old.clip_type === 'krea2') for (const k of ['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler']) delete old[k];   // up to v1.01.00 Krea 2 could be chosen
-  apply(old, true);
+  const fresh = !Object.keys(old).length;
+  apply(fresh ? D.start : old, true);
   dirty = false;
+  let given = true;
+  try { given = !!localStorage.getItem(STARTED); localStorage.setItem(STARTED, '1'); } catch { /* private window */ }
+  if (!fresh && !given) return takeLook();
+}
+const tags = text => text.split(',').map(t => t.trim()).filter(Boolean);
+const missing = (text, wanted) => { const have = new Set(tags(text).map(t => t.toLowerCase())); return tags(wanted).filter(t => !have.has(t.toLowerCase())); };
+// The words of the start settings are added to the user's own text; nothing of it is lost and nothing is added twice.
+export function startWords() {
+  const { prompt, negative } = D.start;
+  return { prompt: S.prompt.trim() ? [...missing(S.prompt, prompt), S.prompt].join(', ') : prompt,
+    negative: S.negative.trim() ? [S.negative.trim().replace(/,+$/, ''), ...missing(S.negative, negative)].join(', ') : negative };
+}
+// Model, LoRA and words of the start settings for what is on the page now. Returns the way back, or nothing if it was like that already.
+function takeLook() {
+  const before = structuredClone(S);
+  for (const k of ['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler']) S[k] = D.start[k];
+  S.loras.push(...structuredClone(D.start.loras).filter(r => !S.loras.some(have => have.lora === r.lora)));
+  Object.assign(S, startWords());
+  if (JSON.stringify(S) === JSON.stringify(before)) return;
+  save();
+  return () => { apply(before, true); emit('redraw'); };
 }
 function stored() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
 // Another tab changed the settings: show the same here, so the older tab cannot overwrite the newer one.

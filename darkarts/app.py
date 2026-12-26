@@ -378,14 +378,9 @@ class App:
             problem = str(error)
         if self.catalog.missing:
             problem = "ComfyUI 缺少節點包：" + "、".join(self.catalog.missing)
-        defaults = json.loads(json.dumps(graph.DEFAULTS))
-        for key in ("model", "clip", "vae", "upmodel_name"):   # the same file may be in another folder
-            offered = self.catalog.options.get(key, [])
-            if offered and defaults[key] not in offered:
-                tail = defaults[key].split("\\")[-1].lower()
-                defaults[key] = next((o for o in offered if o.lower().replace("/", "\\").endswith(tail)), defaults[key])
+        author, start = settings.defaults(self.catalog.options)
         return web.json_response({
-            "version": VERSION, "defaults": defaults, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
+            "version": VERSION, "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
             "models": self.catalog.models, "loras": self.catalog.loras,
             "menu": self.store.read("menu", {"groups": [], "items": []}), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],

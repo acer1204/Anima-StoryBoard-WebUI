@@ -59,7 +59,7 @@ def weighted(text: str, weight: float) -> str:
 
 
 def join(*parts: str) -> str:
-    return ", ".join(p.strip() for p in parts if p and p.strip())
+    return ", ".join(q for p in parts if (q := (p or "").strip().rstrip(", \n")))     # a comma the user left at the end is not doubled
 
 
 def compose(library: dict[str, list[dict[str, Any]]], b: dict[str, Any]) -> dict[str, Any]:

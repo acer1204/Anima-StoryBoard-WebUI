@@ -83,4 +83,4 @@ window.addEventListener('hashchange', draw);
 window.addEventListener('pagehide', flush);
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && current === 'generate' && !document.querySelector('dialog')) document.querySelector('.panel')?.requestSubmit(); });
 on('redraw', draw);
-load(true).then(() => { draw(); status(); connect(); }).catch(error => { $('page').replaceChildren(h('p', { class: 'empty' }, error.message)); });
+load(true).then(undo => { draw(); status(); connect(); if (undo) toast('已換成新的預設：模型、LoRA 和畫質詞', { label: '復原', run: undo }); }).catch(error => { $('page').replaceChildren(h('p', { class: 'empty' }, error.message)); });

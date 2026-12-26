@@ -170,6 +170,20 @@ class Checks(unittest.TestCase):
     def test_defaults_pass(self):
         self.assertEqual(settings.clean({}, self.OPTIONS)["steps"], 40)
 
+    def test_start(self):
+        here = {"model": ["anima\\DaSiWa.safetensors", "x\\Screen-chanTV_merge_Anima-v2.0.safetensors"], "lora": ["b/BAS5.safetensors"]}
+        author, start = settings.defaults(here)
+        self.assertEqual((author["steps"], author["loras"], author["prompt"]), (40, [], ""))
+        self.assertEqual((start["model"], start["steps"], start["cfg"], start["loras"][0]["lora"], start["loras"][0]["weight"], start["seed_mode"]),
+                         (here["model"][1], 30, 5.0, "b/BAS5.safetensors", 0.6, "random"))
+        self.assertEqual(settings.defaults({**here, "lora": ["other"]})[1]["loras"], [])
+        author, start = settings.defaults({**here, "model": here["model"][:1]})
+        self.assertEqual(author, start)
+        self.assertEqual(settings.defaults({})[1], {**graph.DEFAULTS, **graph.START})
+        offered = {k: [graph.DEFAULTS[k]] for k in settings.NAMES} | {"model": [graph.START["model"]], "lora": [graph.START["loras"][0]["lora"]]}
+        self.assertEqual(settings.clean(settings.defaults(offered)[1], offered)["loras"][0]["weight"], 0.6)
+        self.assertEqual(graph.DEFAULTS["loras"], [])
+
     def test_refusals(self):
         for raw in ({"steps": 0}, {"cfg": "x"}, {"cfg": float("nan")}, {"model": "no"}, {"i2i": True}, {"pass1": False}, {"seed": "-1"},
                     {"prefix": "../x"}, {"prefix": "C:/x"}, {"loras": [{"lora": "gone"}]}, {"loras": [{"lora": "A\\b.safetensors", "weight": 9}]}):
