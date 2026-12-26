@@ -276,8 +276,8 @@ class App:
     def compose(self, s: dict[str, Any]) -> dict[str, Any]:
         out = builder.compose(self.catalog.library, s["builder"])
         out["triggers"] = self.triggers(s)
-        out["final_positive"] = builder.join(out["triggers"], s["prompt"], out["positive"])
-        out["final_negative"] = builder.join(s["negative"], out["negative"])
+        out["final_positive"] = builder.join(out["triggers"], s["prompt"], out["positive_pinned"], out["positive"])
+        out["final_negative"] = builder.join(s["negative"], out["negative_pinned"], out["negative"])
         return out
 
     async def generate(self, request: web.Request) -> web.Response:
@@ -303,7 +303,10 @@ class App:
             if one["builder"]["fresh"] and any(i["enabled"] for i in one["builder"]["state"].values()):
                 one["builder"]["seed"] = secrets.randbits(32)
             words = self.compose(one)
-            sent = {**one, "prompt": builder.join(words["triggers"], one["prompt"])}
+            sent = {**one, "prompt": builder.join(words["triggers"], one["prompt"], words["positive_pinned"]),
+                    "negative": builder.join(one["negative"], words["negative_pinned"]),
+                    "builder": {**one["builder"], "state": {k: {"enabled": i["enabled"], "weight": i["weight"]} for k, i in one["builder"]["state"].items()
+                                                            if k not in words["pinned_keys"]}}}
             prompt = graph.build(sent, int(one["seed"]), image)
             job = {"id": str(uuid.uuid4()), "created": int(time.time() * 1000), "settings": one, "status": "queued", "kept": one["autosave"],
                    "positive": words["final_positive"], "negative": words["final_negative"]}

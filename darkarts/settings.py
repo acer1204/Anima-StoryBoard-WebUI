@@ -96,8 +96,14 @@ def builder(raw: Any) -> dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     state = {}
     for key, item in (raw.get("state") or {}).items():
-        if isinstance(item, dict) and (item.get("enabled") or item.get("weight", 1) != 1):
-            state[str(key)[:200]] = {"enabled": bool(item.get("enabled")), "weight": number(item.get("weight", 1), -10, 10, "選詞權重")}
+        if isinstance(item, dict) and (item.get("enabled") or item.get("weight", 1) != 1 or item.get("pins")):
+            key = str(key)[:200]
+            state[key] = {"enabled": bool(item.get("enabled")), "weight": number(item.get("weight", 1), -10, 10, "選詞權重")}
+            pins = item.get("pins")
+            if isinstance(pins, dict) and key.endswith("/wildcards"):
+                pins = {str(int(i)): text(v)[:300] for i, v in list(pins.items())[:40] if str(i).isdecimal() and isinstance(v, str) and v}
+                if pins:
+                    state[key]["pins"] = pins
     return {"style": "Natural Language" if raw.get("style") == "Natural Language" else "Booru",
             "budget": int(number(raw.get("budget", 200), 1, 10000, "字數上限")), "state": state,
             "seed": int(number(raw.get("seed", 0), 0, 2**32 - 1, "選詞種子")),

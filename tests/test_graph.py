@@ -116,6 +116,31 @@ class ReadBack(unittest.TestCase):
         self.assertEqual((p["prompt"], p["negative"], p["steps"], p["cfg"], p["seed"]), ("a cat, (b:1.2)", "ugly", "28", "7", "42"))
 
 
+class Pins(unittest.TestCase):
+    LIBRARY = {"Style": [{"subject": "S", "booru_wildcards": ["{a|b|c}", "tail {x|y}"], "nl_wildcards": ["{one a|one b|one c}", "with {xx|yy}"], "booru_presets": ["p"], "nl_presets": ["p"]}],
+               "Negative Prompts": [{"subject": "N", "booru_wildcards": ["{m|n}"], "nl_wildcards": ["{m|n}"]}]}
+    KEY = "Style/S/wildcards"
+
+    def words(self, pins, **more):
+        b = settings.builder({"state": {self.KEY: {"enabled": True, "weight": 1.2, "pins": pins}, "Style/S/presets": {"enabled": True}}, "budget": 1, "fresh": False, **more})
+        return builder.compose(self.LIBRARY, b), b
+
+    def test_fixed_word(self):
+        for seed in range(20):
+            out, b = self.words({"0": "b"}, seed=seed)
+            free = builder.compose(self.LIBRARY, {**b, "state": {}})["picks"][self.KEY].split(", ")[1]
+            self.assertEqual((out["positive_pinned"], out["positive"], out["pinned_keys"]), (f"(b, {free}:1.2)", "p", [self.KEY]))
+
+    def test_style_change_and_unknown(self):
+        self.assertEqual(self.words({"0": "c", "1": "x"}, style="Natural Language")[0]["positive_pinned"], "(one c, with xx:1.2)")
+        out, _ = self.words({"0": "gone", "9": "a"})
+        self.assertEqual((out["positive_pinned"], out["pinned_keys"]), ("", []))
+
+    def test_cleaning(self):
+        clean = settings.builder({"state": {self.KEY: {"pins": {"0": "a", "x": "b", "1": 5}}, "Style/S/presets": {"enabled": True, "pins": {"0": "a"}}}})["state"]
+        self.assertEqual(clean, {self.KEY: {"enabled": False, "weight": 1.0, "pins": {"0": "a"}}, "Style/S/presets": {"enabled": True, "weight": 1.0}})
+
+
 class OnlyAnima(unittest.TestCase):
     def test_lists(self):
         class Comfy:

@@ -20,7 +20,25 @@ def fnv(*parts: object) -> int:
     return value
 
 
-def pick(pattern: str, seed: int, key: str, reroll: int) -> str:
+def options(pattern: str) -> list[str]:
+    """The candidates of a pattern. Every pattern in the library has at most one group of them."""
+    match = GROUP.search(pattern)
+    return match.group(1).split("|") if match else []
+
+
+def wanted(subject: dict[str, Any], source: str, index: int, pin: str) -> str | None:
+    """The candidate the user fixed. When the style was changed since, the same place in the other list."""
+    here, there = ([str(e) for e in subject.get(f"{s}_wildcards", [])] for s in (source, "nl" if source == "booru" else "booru"))
+    now = options(here[index]) if index < len(here) else []
+    if pin in now:
+        return pin
+    other = options(there[index]) if index < len(there) else []
+    return now[other.index(pin)] if pin in other and len(other) == len(now) else None
+
+
+def pick(pattern: str, seed: int, key: str, reroll: int, fixed: str | None = None) -> str:
+    if fixed is not None:
+        return GROUP.sub(lambda _: fixed, pattern, count=1)
     count = -1
 
     def one(match: re.Match[str]) -> str:
@@ -47,22 +65,30 @@ def join(*parts: str) -> str:
 def compose(library: dict[str, list[dict[str, Any]]], b: dict[str, Any]) -> dict[str, Any]:
     source = "nl" if b["style"] == "Natural Language" else "booru"
     picks: dict[str, str] = {}
+    out: dict[str, Any] = {"picks": picks, "dropped": [], "pinned_keys": []}
     chosen: dict[str, list[tuple[str, float, str]]] = {"positive": [], "negative": []}
+    pinned: dict[str, list[str]] = {"positive": [], "negative": []}
     for category, subjects in library.items():
         side = "negative" if "negative prompt" in category.casefold() else "positive"
         for subject in subjects:
             for kind in KINDS:
                 key = f"{category}/{subject.get('subject', '')}/{kind}"
-                words = [pick(str(e), b["seed"], key, b["reroll"]) for e in subject.get(f"{source}_{kind}", []) if str(e).strip()]
+                item = b["state"].get(key)
+                pins = item.get("pins") or {} if item and kind == "wildcards" else {}
+                fixed = {i: w for i, p in pins.items() if (w := wanted(subject, source, int(i), p)) is not None}
+                words = [pick(str(e), b["seed"], key, b["reroll"], fixed.get(str(i)))
+                         for i, e in enumerate(subject.get(f"{source}_{kind}", [])) if str(e).strip()]
                 text = ", ".join(w for w in words if w)
                 if not text:
                     continue
                 picks[key] = text
-                item = b["state"].get(key)
                 if item and item.get("enabled"):
                     weight = round(float(item.get("weight", 1)), 2)
+                    if fixed:   # ComfyUI's node can only draw, so these words are sent as part of the prompt
+                        pinned[side].append(weighted(text, weight))
+                        out["pinned_keys"].append(key)
+                        continue
                     chosen[side].append((weighted(text, weight), weight, key))
-    out: dict[str, Any] = {"picks": picks, "dropped": []}
     for side, items in chosen.items():
         while items and tokens(", ".join(i[0] for i in items)) > b["budget"]:
             lowest = min(i[1] for i in items)
@@ -70,4 +96,5 @@ def compose(library: dict[str, list[dict[str, Any]]], b: dict[str, Any]) -> dict
             out["dropped"].append(items.pop(last)[2])
         out[side] = ", ".join(i[0] for i in items)
         out[side + "_tokens"] = tokens(out[side])
+        out[side + "_pinned"] = ", ".join(pinned[side])
     return out
