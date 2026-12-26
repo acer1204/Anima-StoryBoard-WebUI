@@ -45,6 +45,7 @@ textarea{resize:vertical;line-height:1.5}
 .block{display:flex;flex-direction:column;gap:8px}
 .tools{margin-top:-8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.tag{padding:1px 9px;border-radius:10px;border:1px solid var(--gold);color:var(--gold);font-size:12px}
 .chip{min-height:32px;padding:3px 12px;border-radius:16px;font-size:14px;white-space:normal;text-align:left}
 .chip[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 .segments{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--bg)}

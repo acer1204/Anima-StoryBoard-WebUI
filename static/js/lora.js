@@ -2,6 +2,7 @@
 import { h, fill, icon, toast, fail, dialog, ask, askText, slider, toggle } from './ui.js';
 import { S, D, api, lora, addLora, dropLora, fromFile, emit, load } from './state.js';
 
+const NONE = ' ';      // the filter 未分類; a real category never is a blank
 const view = { tab: 'menu', group: '', search: '' };
 let blur = localStorage.getItem('darkarts.blur') !== '0';
 
@@ -109,13 +110,18 @@ function menuCard(item) {
     h('div', { class: 'row' }, useButton(item), h('button', { type: 'button', class: 'icon-button', 'aria-label': `編輯 ${item.name}`, onclick: () => editItem(item) }, icon('edit'))));
 }
 
+const saved = file => D.menu.items.filter(i => lora(i.lora) === file);
+const inGroup = group => !view.group || (group || NONE) === view.group;
+
 function fileCard(file) {
-  const known = D.menu.items.some(i => i.lora === file.name);
+  const known = saved(file);
+  const groups = [...new Set(known.map(i => i.group).filter(Boolean))];
   return h('article', { class: 'card' }, picture('l', file),
     h('div', { class: 'card-body' }, h('b', { title: file.name }, file.title), h('p', { class: 'words', title: file.words.join('\n') }, file.words[0] || '沒有觸發詞資料'),
+      groups.length > 0 && h('div', { class: 'chips' }, groups.map(g => h('span', { class: 'tag' }, g))),
       h('small', {}, file.name.replaceAll('\\', '/').replace(/\.\w+$/, ''))),
     h('div', { class: 'row' }, useButton(fromFile(file)),
-      h('button', { type: 'button', disabled: known, onclick: () => editItem({ ...fromFile(file), group: view.group }) }, known ? '在選單裡' : '存到選單')));
+      h('button', { type: 'button', onclick: () => editItem(known[0] || fromFile(file)) }, known.length ? '改分類' : '存到選單')));
 }
 
 async function editGroups() {
@@ -160,19 +166,19 @@ export const refreshButton = text => h('button', { type: 'button', class: 'refre
 } }, icon('again'), reading ? '讀取中…' : text);
 
 function cards(inDialog) {
-  if (!D.menu.groups.includes(view.group)) view.group = '';
+  if (view.group !== NONE && !D.menu.groups.includes(view.group)) view.group = '';
   const box = h('div', { class: 'cards' });
   const draw = () => {
     const words = view.search.toLowerCase();
     if (view.tab === 'menu') {
-      const items = D.menu.items.filter(i => (!view.group || i.group === view.group) && `${i.name} ${i.trigger} ${i.lora} ${i.note}`.toLowerCase().includes(words));
+      const items = D.menu.items.filter(i => inGroup(i.group) && `${i.name} ${i.trigger} ${i.lora} ${i.note}`.toLowerCase().includes(words));
       fill(box, ...items.map(menuCard));
-      if (!items.length) box.append(h('div', { class: 'empty' }, h('p', {}, D.menu.items.length ? '沒有符合的項目。' : '選單還是空的。把常用的 LoRA 存進來，以後點一下就能用，觸發詞和強度都會自動帶入。'),
-        !D.menu.items.length && h('button', { type: 'button', class: 'primary', onclick: () => { view.tab = 'files'; emit('redraw'); } }, '從已安裝的檔案挑')));
+      if (!items.length) box.append(h('div', { class: 'empty' }, h('p', {}, D.menu.items.length || view.group ? (words ? '沒有符合的項目。' : view.group === NONE ? '選單裡的 LoRA 都已經分類了。' : '這個分類還沒有 LoRA。到「所有檔案」找到要放的，按「存到選單」再選分類。') : '選單還是空的。把常用的 LoRA 存進來，以後點一下就能用，觸發詞和強度都會自動帶入。'),
+        !words && view.group !== NONE && h('button', { type: 'button', class: 'primary', onclick: () => { view.tab = 'files'; view.group = ''; emit('redraw'); } }, '從已安裝的檔案挑')));
     } else {
-      const files = D.loras.filter(l => `${l.name} ${l.title} ${l.words.join(' ')}`.toLowerCase().includes(words));
+      const files = D.loras.filter(l => (saved(l).length ? saved(l).some(i => inGroup(i.group)) : inGroup('')) && `${l.name} ${l.title} ${l.words.join(' ')}`.toLowerCase().includes(words));
       fill(box, ...files.map(fileCard));
-      if (!files.length) box.append(h('p', { class: 'muted' }, '沒有符合的 Anima LoRA。'));
+      if (!files.length) box.append(h('p', { class: 'muted' }, view.group && !words ? view.group === NONE ? '全部都已經分類了。' : '這個分類還沒有 LoRA。到「全部」找到要放的，按「存到選單」再選分類。' : '沒有符合的 Anima LoRA。'));
     }
   };
   draw();
@@ -182,9 +188,9 @@ function cards(inDialog) {
     h('span', { class: 'grow' }), toggle('模糊成人預覽圖', blur, v => { blur = v; localStorage.setItem('darkarts.blur', v ? '1' : '0'); emit('redraw'); }),
     refreshButton('重新整理'),
     !inDialog && h('button', { type: 'button', onclick: editGroups }, '管理分類'),
-    h('button', { type: 'button', class: inDialog ? '' : 'primary', onclick: () => editItem({ lora: '', name: '', weight: 1, trigger: '', group: view.group }) }, icon('plus'), '新增')),
-  view.tab === 'menu' && D.menu.groups.length > 0 && h('div', { class: 'chips' }, ['', ...D.menu.groups].map(g =>
-    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(view.group === g), onclick: () => { view.group = g; emit('redraw'); } }, g || '全部'))),
+    h('button', { type: 'button', class: inDialog ? '' : 'primary', onclick: () => editItem({ lora: '', name: '', weight: 1, trigger: '' }) }, icon('plus'), '新增')),
+  D.menu.groups.length > 0 && h('div', { class: 'chips' }, ['', ...D.menu.groups, NONE].map(g =>
+    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(view.group === g), onclick: () => { view.group = g; emit('redraw'); } }, g === NONE ? '未分類' : g || '全部'))),
   box];
 }
 

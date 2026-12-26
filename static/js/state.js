@@ -100,7 +100,7 @@ window.addEventListener('storage', e => {
 });
 
 export const model = name => D.models.find(m => m.name === name);
-export const lora = name => D.loras.find(l => l.name === name);
+export const lora = name => D.loras.find(l => l.name === name) || D.loras.find(l => tail(l.name) === tail(name));
 
 // ---- picture size: the same calculation as the workflow's node (32-pixel steps)
 export const RATIOS = { '1:1 - Square': [1, 1], '2:3 - Classic': [2, 3], '3:4 - Photo': [3, 4], '5:8 - Tall': [5, 8], '9:16 - Social': [9, 16], '9:21 - Cinema': [9, 21], CUSTOM: [16, 9] };
