@@ -273,7 +273,7 @@ function cards(close) {
   box, !menu && !close && bar];
 }
 
-export const page = () => h('div', { class: 'sheet' }, cards());
+export const page = () => h('div', { class: 'sheet', data: { view: view.tab } }, cards());
 
 export function chooser(onRedraw, tab) {
   view.tab = tab;

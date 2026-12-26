@@ -114,7 +114,7 @@ export function page(cleanup) {
   cleanup(on('removed', id => find(id)?.remove()));
   const input = h('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', multiple: true, hidden: true, onchange: () => { bring([...input.files]); input.value = ''; } });
   const tab = (value, name) => h('button', { type: 'button', 'aria-pressed': String(unsaved === value), onclick: () => { unsaved = value; emit('redraw'); } }, name);
-  const sheet = h('div', { class: 'sheet', ondragover: e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sheet.classList.add('over'); } }, ondragleave: e => { if (!sheet.contains(e.relatedTarget)) sheet.classList.remove('over'); },
+  const sheet = h('div', { class: 'sheet', data: { view: String(unsaved) }, ondragover: e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sheet.classList.add('over'); } }, ondragleave: e => { if (!sheet.contains(e.relatedTarget)) sheet.classList.remove('over'); },
     ondrop: e => { e.preventDefault(); sheet.classList.remove('over'); bring([...e.dataTransfer.files]); } },
   h('div', { class: 'bar' }, h('div', { class: 'segments' }, tab(false, '圖庫'), tab(true, '未保存')), h('input', { type: 'search', placeholder: '搜尋提示詞', 'aria-label': '搜尋提示詞', oninput: e => { clearTimeout(timer); timer = setTimeout(() => { search = e.target.value.trim(); last = null; load(true); }, 250); } }), h('span', { class: 'grow' }), input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), '匯入圖片')),
   unsaved && h('p', { class: 'muted' }, '只留最近 100 張，喜歡的請存到圖庫。'), grid, more);

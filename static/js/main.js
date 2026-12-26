@@ -13,14 +13,16 @@ let current = '';
 function draw() {
   const name = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'generate';
   const same = name === current;
-  const old = $('page').querySelector('.scroll');
-  const top = same ? [old?.scrollTop || 0, window.scrollY] : [0, 0];
+  const area = () => $('page').querySelector('.scroll, .sheet');      // the part of the page that scrolls
+  const old = area();
+  const place = [old?.scrollTop || 0, window.scrollY];
   cleanups.forEach(fn => fn());
   cleanups = [];
   current = name;
   $('tabs').replaceChildren(...Object.entries(PAGES).map(([id, [title]]) => h('a', { href: '#' + id, 'aria-current': id === name ? 'page' : undefined }, title)));
   $('page').replaceChildren(PAGES[name][1].page(fn => cleanups.push(fn)));
-  const now = $('page').querySelector('.scroll');
+  const now = area();
+  const top = same && old?.dataset.view === now?.dataset.view ? place : [0, 0];     // another tab of the page starts at the top
   if (now) now.scrollTop = top[0];
   window.scrollTo(0, top[1]);
 }
@@ -34,8 +36,9 @@ function status() {
 const busy = () => document.activeElement?.matches('textarea,input') || document.querySelector('dialog');
 let owed = false;       // a redraw that would have disturbed the user is made up for later
 const redraw = () => { if (busy()) owed = true; else { owed = false; emit('redraw'); } };
+const news = () => { if (current !== 'gallery' && current !== 'words') redraw(); };     // these two show nothing of the lists, and would lose their place
 addEventListener('focusout', () => setTimeout(() => { if (owed) redraw(); }, 150));
-async function reload() { try { await load(false); status(); redraw(); } catch { /* the next connection tries again */ } }
+async function reload(then = redraw) { try { await load(false); status(); then(); } catch { /* the next connection tries again */ } }
 let dead = false;
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -58,8 +61,8 @@ function connect() {
       if (dead) reload();
       dead = false;
     } else if (m.type === 'online') live.online = m.online;
-    else if (m.type === 'reload') reload();
-    else if (m.type === 'lists') { const { type, ...lists } = m; Object.assign(D, lists); redraw(); }
+    else if (m.type === 'reload') reload(news);
+    else if (m.type === 'lists') { const { type, ...lists } = m; Object.assign(D, lists); news(); }
     else if (m.type === 'changed') gallery.changed(m.job);
     else if (m.type === 'gone') gallery.gone(m.id);
     else if (m.type === 'job') {
