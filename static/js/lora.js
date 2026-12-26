@@ -27,7 +27,7 @@ function editItem(item) {
   const draft = { group: '', note: '', ...structuredClone(item) };
   const file = () => lora(draft.lora);
   const name = h('input', { type: 'text', value: draft.name || '', maxLength: 80 });
-  const trigger = h('textarea', { rows: 3, value: draft.trigger || '', placeholder: '例如：hinata hyuga, purple eyes' });
+  const trigger = h('textarea', { data: { tags: '' }, rows: 3, value: draft.trigger || '', placeholder: '例如：hinata hyuga, purple eyes' });
   const note = h('input', { type: 'text', value: draft.note || '', placeholder: '給自己看的，不會送出' });
   const groups = h('div', { class: 'chips', role: 'group', 'aria-label': '分類' });
   const drawGroups = () => fill(groups, ...['', ...new Set([...D.menu.groups, draft.group].filter(Boolean))].map(g =>
@@ -108,7 +108,7 @@ const changeSets = async change => { D.sets = await api('/api/sets', { method: '
 function editSet(set, done) {
   const draft = structuredClone({ name: '', prompt: '', loras: [], ...set });
   const name = h('input', { type: 'text', value: draft.name, maxLength: 60, placeholder: '例如：火影三人組' });
-  const prompt = h('textarea', { rows: 4, value: draft.prompt, placeholder: '例如：3girls, ninja village, sunset' });
+  const prompt = h('textarea', { data: { tags: '' }, rows: 4, value: draft.prompt, placeholder: '例如：3girls, ninja village, sunset' });
   const rows = h('div', { class: 'set-rows' });
   const add = files => {
     const old = new Map(draft.loras.map(r => [lora(r.lora)?.name || r.lora, r]));
@@ -119,7 +119,7 @@ function editSet(set, done) {
     if (!box.value.includes(w)) row.trigger = box.value = box.value.trim() ? `${box.value.trim().replace(/,$/, '')}, ${w}` : w;
   } }, '+ ' + (w.length > 50 ? w.slice(0, 50) + '…' : w))));
   const words = row => {
-    const box = h('textarea', { rows: 2, value: row.trigger, placeholder: '這個 LoRA 的提示詞（可以留空）', 'aria-label': `${row.name} 提示詞`, oninput: e => { row.trigger = e.target.value; } });
+    const box = h('textarea', { data: { tags: '' }, rows: 2, value: row.trigger, placeholder: '這個 LoRA 的提示詞（可以留空）', 'aria-label': `${row.name} 提示詞`, oninput: e => { row.trigger = e.target.value; } });
     return [box, extra(row, box)];
   };
   const draw = () => fill(rows, ...draft.loras.map(row => h('div', { class: 'set-row' },

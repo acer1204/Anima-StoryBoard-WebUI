@@ -5,11 +5,15 @@ import importlib.util
 import json
 import random
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from darkarts import builder, catalog, graph, reader, settings  # noqa: E402
+from darkarts.tags import Tags  # noqa: E402
+
+ROOT = Path(__file__).parent.parent
 
 GOLDEN = json.loads((graph.HERE / "golden.json").read_text(encoding="utf-8"))
 NODE = Path(__file__).parents[3] / "ComfyUI/custom_nodes/ComfyUI-DaSiWa-Nodes/nodes/nodes_wildcard_preset_prompt_builder.py"
@@ -212,6 +216,24 @@ class Checks(unittest.TestCase):
         m = settings.change_menu(m, {"do": "remove group", "old": "H"}, "5")
         m = settings.change_menu(m, {"do": "remove", "id": "2"}, "6")
         self.assertEqual((m["groups"], [(i["name"], i["group"]) for i in m["items"]]), ([], [("A", "")]))
+
+    def test_tags(self):
+        with tempfile.TemporaryDirectory() as folder:
+            more = Path(folder) / "tags.csv"
+            more.write_text('long_hair,0,5000,"longhair"\nlong_sleeves,0,4000,\nblue_eyes,0,3000,\neyes_visible_through_hair,0,50,\nsome_artist,1,40,\nlink_(zelda),4,30,\n>_<,0,20,\nloli,0,900,\nbad_id,5,9000,\n', encoding="utf-8")
+            t = Tags(ROOT / "darkarts" / "tags_zh.csv", more)
+            empty = Tags(ROOT / "darkarts" / "tags_zh.csv", Path(folder) / "none.csv")
+        texts = lambda q, tags=t: [r["text"] for r in tags.find(q)["rows"]]
+        self.assertEqual((texts("long")[0], texts("longhair")[0]), ("very long hair", "long hair"))
+        self.assertIn("blue eyes", texts("lue ey"))
+        self.assertEqual((texts("@some"), texts("link_(z"), texts("link \\(z")), (["@some artist"], [r"link \(zelda\)"], [r"link \(zelda\)"]))
+        self.assertEqual((texts(">_<"), "loli" in texts("loli"), texts("bad_id")), ([">_<"], False, []))
+        self.assertEqual((texts("藍色的眼睛")[0], texts("微笑", empty)[0], texts("smil", empty)[0]), ("blue eyes", "smile", "smile"))
+        self.assertEqual(texts("在雪地看著星空的狐狸")[:2], ["snow, starry sky, fox", "snow"])
+        self.assertEqual(texts("白色長髮")[0], "white hair, long hair")
+        self.assertEqual((t.find("1girl 藍眼")["used"], t.find("in the xq")["rows"]), (2, []))
+        found = t.find("a girl with long ha")
+        self.assertEqual((found["whole"], found["used"], found["rows"][0]["text"]), (False, 7, "long hair"))
 
     def test_sets(self):
         row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}

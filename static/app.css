@@ -115,6 +115,9 @@ progress::-webkit-progress-bar{background:var(--raise)}progress::-webkit-progres
 .set-rows{display:flex;flex-direction:column;gap:8px}.set-row{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:8px}.set-row b{min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .card{position:relative}.tick{position:absolute;top:0;left:0;padding:10px;cursor:pointer}.tick input{width:22px;height:22px;display:block;accent-color:var(--gold)}
 .ticked{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--raise);border:1px solid var(--gold);border-radius:var(--r);z-index:2}.ticked[hidden]{display:none}
+.suggest{position:fixed;z-index:20;overflow-y:auto;overscroll-behavior:contain;background:var(--raise);border:1px solid var(--gold);border-radius:var(--r);box-shadow:0 10px 30px #000a;padding:4px}
+.tag-row{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:7px;cursor:pointer;line-height:1.35}.tag-row b{font-weight:500;overflow-wrap:anywhere}.tag-row span{flex:1;color:var(--dim);font-size:14px}.tag-row small{color:var(--dim);white-space:nowrap}
+.tag-row[aria-selected=true]{background:var(--gold);color:var(--ink)}.tag-row[aria-selected=true] :is(span,small){color:inherit}@media(hover:hover){.tag-row:hover:not([aria-selected=true]){background:var(--line)}}
 .picker{display:flex;flex-direction:column;gap:12px}.stay{position:sticky;bottom:0;background:var(--panel);padding:10px 0}label.file{display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px}label.file input{width:18px;height:18px;flex:none}
 .file-list{display:flex;flex-direction:column;gap:4px;margin-top:10px}
 .file{justify-content:flex-start;text-align:left;white-space:normal;background:none}.file .pic{width:44px;aspect-ratio:1;border-radius:6px;flex:none;font-size:14px}.file span{flex:1;min-width:0}.file b,.file small{display:block;overflow-wrap:anywhere;line-height:1.35}

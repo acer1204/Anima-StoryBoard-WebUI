@@ -41,7 +41,7 @@ function loraRow(row) {
     !file && h('em', { class: 'warn' }, '找不到這個檔案'));
   if (more) {
     el.append(h('div', { class: 'more' },
-      h('label', { class: 'field' }, h('span', {}, '觸發詞'), h('textarea', { rows: 2, value: row.trigger, placeholder: '沒有觸發詞', oninput: e => { row.trigger = e.target.value; save(); } })),
+      h('label', { class: 'field' }, h('span', {}, '觸發詞'), h('textarea', { data: { tags: '' }, rows: 2, value: row.trigger, placeholder: '沒有觸發詞', oninput: e => { row.trigger = e.target.value; save(); } })),
       toggle('把觸發詞加進提示詞', row.use_trigger, v => { row.use_trigger = v; save(); }),
       h('div', { class: 'field' }, h('span', {}, '用在哪幾次'), passButtons(row.passes, save)),
       toggle('每一次用不同強度', !!row.each, v => { row.each = v ? [row.weight, row.weight, row.weight] : undefined; if (!v) delete row.each; save(); emit('redraw'); }),
@@ -153,11 +153,11 @@ export function page(cleanup) {
   panel.append(
     h('div', { class: 'scroll' },
       h('button', { type: 'button', class: 'pick', onclick: chooseModel }, h('small', {}, '模型'), h('span', {}, m?.label || S.model), icon('down')),
-      h('label', { class: 'field' }, h('span', {}, '想畫什麼'), h('textarea', { rows: 6, value: S.prompt, placeholder: '用英文標籤，例如：1 fox, sitting in snow, soft light', oninput: e => set({ prompt: e.target.value }) })),
+      h('label', { class: 'field' }, h('span', {}, '想畫什麼'), h('textarea', { data: { tags: '' }, rows: 6, value: S.prompt, placeholder: '打中文或英文，會列出標籤給你選。例如打「微笑」或「smi」', oninput: e => set({ prompt: e.target.value }) })),
       h('div', { class: 'row tools' },
         h('button', { type: 'button', class: 'chip', 'aria-pressed': String(picked() > 0), onclick: () => { location.hash = '#words'; } }, picked() ? `選詞 ${picked()} 項` : '選詞'),
         h('button', { type: 'button', class: 'chip', onclick: preview }, '看實際送出的字')),
-      h('details', { open: !!S.negative, class: 'plain' }, h('summary', {}, '不要的內容'), h('textarea', { rows: 2, value: S.negative, 'aria-label': '不要的內容', placeholder: '例如：blurry, text, watermark', oninput: e => set({ negative: e.target.value }) })),
+      h('details', { open: !!S.negative, class: 'plain' }, h('summary', {}, '不要的內容'), h('textarea', { data: { tags: '' }, rows: 2, value: S.negative, 'aria-label': '不要的內容', placeholder: '例如：blurry, text, watermark', oninput: e => set({ negative: e.target.value }) })),
       h('div', { class: 'block' }, h('div', { class: 'row' }, h('span', { class: 'title grow' }, 'LoRA'), h('button', { type: 'button', class: 'chip', title: '整組帶入 LoRA 和提示詞', 'aria-pressed': String(!!usedSet()), onclick: () => chooser(fn => on('redraw', fn), 'menu') }, D.sets.find(s => s.id === usedSet()?.id)?.name || '我的選單'), h('button', { type: 'button', class: 'chip', onclick: () => chooser(fn => on('redraw', fn), 'files') }, icon('plus'), '加入')), S.loras.map(loraRow)),
       h('div', { class: 'block' }, h('span', { class: 'title' }, '比例'), shapes()),
       h('div', { class: 'block' }, h('span', { class: 'title' }, '品質'), h('div', { class: 'segments' }, QUALITY.map(x => h('button', { type: 'button', title: x.hint, 'aria-pressed': String(q === x.id), onclick: () => { const { pass1, ...rest } = x.set; set(rest); emit('redraw'); } }, x.name)), q === 'custom' && h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => { location.hash = '#settings'; } }, '自訂')),

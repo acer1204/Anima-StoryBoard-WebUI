@@ -5,6 +5,7 @@ import * as builder from './builder.js';
 import * as lora from './lora.js';
 import * as gallery from './gallery.js';
 import * as settings from './settings.js';
+import './complete.js';
 
 const PAGES = { generate: ['生成', generate], words: ['選詞', builder], lora: ['LoRA', lora], gallery: ['圖庫', gallery], settings: ['設定', settings] };
 let cleanups = [];

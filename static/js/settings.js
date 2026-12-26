@@ -1,4 +1,5 @@
 // Things that are set once and rarely touched.
+import { wanted, want } from './complete.js';
 import { h, toast, fail, ask, askText, slider, select, toggle } from './ui.js';
 import { S, D, api, set, apply, emit, model, startWords } from './state.js';
 import { chooseModel } from './generate.js';
@@ -49,6 +50,7 @@ export function page() {
       slider('壓縮', S.compression, [0, 100, 1], v => set({ compression: Math.round(v) }), '0 畫質最好、檔案最大'), toggle('存的時候連中間圖一起存', S.keep_steps, v => set({ keep_steps: v }))),
     card('LoRA 進階', '', h('div', { class: 'two' }, select('類型', S.lora_type, o.lora_type || [], v => set({ lora_type: v }), '圖片模型用 Basic')), toggle('LoRA 檔案快取', S.lora_cache, v => set({ lora_cache: v }), '同一個檔案只讀一次')),
     card('其他', `版本 ${D.version}`,
+      toggle('打字時列出標籤', wanted(), want, '在提示詞的框裡打中文或英文，會列出相符的標籤'),
       h('div', { class: 'row wrap' }, refreshButton('重新讀取模型和 LoRA'),
         h('button', { type: 'button', onclick: async () => {
           if (!await ask('還原預設值', `模型、步數、精修、LoRA 等設定會變回預設（${[model(D.start.model)?.label || D.start.model, ...D.start.loras.map(r => r.name)].join('＋')}）。你寫的提示詞會留著，只補上缺少的畫質詞。LoRA 選單和常用設定不會動。`, '還原')) return;
