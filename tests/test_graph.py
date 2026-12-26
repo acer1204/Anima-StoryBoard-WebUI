@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from darkarts import builder, catalog, graph, reader, settings  # noqa: E402
 
-GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
+GOLDEN = json.loads((graph.HERE / "golden.json").read_text(encoding="utf-8"))
 NODE = Path(__file__).parents[3] / "ComfyUI/custom_nodes/ComfyUI-DaSiWa-Nodes/nodes/nodes_wildcard_preset_prompt_builder.py"
 
 

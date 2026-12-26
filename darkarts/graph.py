@@ -11,9 +11,9 @@ import math
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parents[1] / "workflow"     # the author's work, GPL-3.0; see the README there
 TEMPLATE = json.loads((HERE / "template_api.json").read_text(encoding="utf-8"))
-WORKFLOW = json.loads((HERE / "template_workflow.json").read_text(encoding="utf-8"))
+WORKFLOW = json.loads((HERE / "DaSiWa DarkArts C-TI2I-33.json").read_text(encoding="utf-8"))
 SUB = "290:"
 SLOTS = 10
 MAX_SEED = 2**64 - 1

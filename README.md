@@ -1,29 +1,73 @@
-# DarkArts 生圖
+# Anima StoryBoard（DarkArts 生圖）
 
-用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」。只支援 Anima 模型。
+用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」，畫 Anima 模型的圖。介面是繁體中文。
 
-模型和 LoRA 只列出 Anima 的：LoRA Manager 標示為 Anima，沒有標示時看資料夾或檔名有沒有「anima」。
+- **生成頁只放每次會用到的**：提示詞、LoRA、比例、品質、參考圖。其他參數放在「設定」。
+- **選詞**：勾選式提示詞，隨機的項目可以看全部候選，也可以指定其中一個。
+- **LoRA 選單**：自己分類，記住觸發詞和強度。
+- **圖庫**：自己決定哪些圖要存。圖片裡有完整設定，匯入後可以還原。
+- 工作流的 64 種開關組合，都和 ComfyUI 自己送出的內容比對過。
+
+## 需要準備
+
+| 項目 | 說明 |
+|---|---|
+| Windows、NVIDIA RTX 顯示卡 | 工作流的 RTX 放大需要 |
+| Python 3.11 以上 | 安裝時勾選「Add python.exe to PATH」 |
+| 新版 ComfyUI | 先確認它能正常啟動 |
+| [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | 必要。開發時用 0.4.35 |
+| [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | 必要 |
+| [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | 選用。有它才有預覽圖和觸發詞 |
+
+### 模型檔案
+
+| 檔案 | 放在 ComfyUI 的 | 來源 |
+|---|---|---|
+| Anima 模型 | `models/diffusion_models/anima` | 預設用 [Screen-chanTV Merge](https://civitai.com/models/2087823)；工作流作者的是 [DaSiWa Anima](https://civitai.com/models/2627349) |
+| `qwen_3_06b_base.safetensors` | `models/text_encoders/anima` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
+| `qwen_image_vae.safetensors` | `models/vae` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
+| `2x-AnimeSharpV4_RCAN.safetensors` | `models/upscale_models` | [Kim2091/2x-AnimeSharpV4](https://huggingface.co/Kim2091/2x-AnimeSharpV4) |
+| BAS5（選用，預設的動畫風 LoRA） | `models/loras/Anima` | [Better Anime Screencap](https://civitai.com/models/2724509) |
+
+資料夾可以不同，程式會用檔名找。清單只列出 Anima 的檔案：看 LoRA Manager 的標示；沒有標示時，看資料夾或檔名有沒有「anima」，所以請放進名稱有 anima 的資料夾。
+
+沒有 Screen-chanTV 時，預設值會改用工作流作者的模型和參數；沒有 BAS5 時就不加 LoRA。
 
 ## 啟動
-1. 先啟動 ComfyUI（預設 `http://127.0.0.1:9997`）。
-2. 雙擊 `start.bat`，瀏覽器會打開 `http://127.0.0.1:9991`。關掉黑色視窗就會停止。
 
-程式有自己的 Python 環境（`.venv`），不會動到 ComfyUI 的。要改連接埠或 ComfyUI 位址，把 `config.example.json` 複製成 `config.json` 再改。
+1. 啟動 ComfyUI。
+2. 本程式預設連 `http://127.0.0.1:9997`。**ComfyUI 一般是 8188**，這時把 `config.example.json` 複製成 `config.json`，將 `comfy_url` 改成 `http://127.0.0.1:8188`。
+3. 雙擊 `start.bat`，瀏覽器會打開 `http://127.0.0.1:9991`。第一次會先建立自己的 Python 環境（`.venv`），不會動到 ComfyUI 的。
+
+關掉黑色視窗就會停止。
+
+**本程式沒有密碼。** 預設只有這台電腦能用。改 `host` 開放給其他裝置後，連得到的人都能看圖、生成和刪除，請只在信任的網路使用。
 
 ## 五個分頁
+
 | 分頁 | 做什麼 |
 |---|---|
-| 生成 | 提示詞、LoRA、比例、品質、參考圖。每次會用到的都在這裡 |
+| 生成 | 提示詞、LoRA、比例、品質、參考圖 |
 | 選詞 | 勾選式提示詞（DaSiWa Wildcard & Preset Prompt Builder） |
 | LoRA | 自己的選單：分類、觸發詞、強度。也可以瀏覽全部已安裝的檔案 |
 | 圖庫 | 存下來的圖和匯入的圖，可以沿用設定、重畫、再精修；沒存的在「未保存」，留最近 100 張 |
-| 設定 | 步數、CFG、取樣器、精修、放大、模型檔案、存檔格式 |
+| 設定 | 步數、CFG、取樣器、精修、放大、模型檔案、存檔格式、常用設定 |
 
 ## 資料放在哪
-`data/`：`menu.json` 是 LoRA 選單，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖。
-圖片由 ComfyUI 存在它的 `output/image/日期/`。
+
+`data/`：`menu.json` 是 LoRA 選單，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖。這個資料夾不會進 git。
+存到圖庫的圖片由 ComfyUI 放在它的 `output/image/日期/`。
 
 ## 測試
+
 ```
 .venv\Scripts\python -m unittest discover -s tests
 ```
+
+## 授權
+
+本程式採用 [MIT](LICENSE)。
+
+**`workflow/` 資料夾不在 MIT 範圍內**：裡面的工作流是 [Darksidewalker](https://github.com/darksidewalker/dasiwa-comfyui-workflows) 的作品，採用 [GPL-3.0](workflow/LICENSE)，詳見[說明](workflow/README.md)。
+
+節點包、模型和 LoRA 不在本專案裡，請依各自的授權使用。
