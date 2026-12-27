@@ -1,4 +1,7 @@
-"""Suggestions while typing: Danbooru tags by their English name, by another English name, or by a Chinese name."""
+"""Suggestions while typing: tags by their English name, by another English name, or by a Chinese name.
+
+Danbooru gives the list. Where Gelbooru writes a tag differently its name is used, as the makers of Anima advise.
+"""
 from __future__ import annotations
 
 import csv
@@ -8,10 +11,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-ARTIST, META = 1, 5
+ARTIST, META, DEAD = 1, 5, 6
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 NEVER = re.compile(r"(^|[_(])(loli|lolicon|shota|shotacon|toddlercon)([_)]|$)")
 LIMIT = 12
+FEWEST = 20        # pictures a tag needs to be listed; Danbooru's list has the same limit
 
 
 def plain(text: str) -> str:
@@ -36,16 +40,47 @@ def read(path: Path) -> list[list[str]]:
         return []
 
 
-class Tags:
-    """`own` holds the Chinese names (tag, kind, count, names); `more` is the long list (tag, kind, count, other names)."""
+def table(path: Path) -> dict[str, tuple[int, int, tuple[str, ...]]]:
+    """Name: kind, number of pictures, other names."""
+    return {r[0]: (int(r[1]), int(r[2]), tuple(filter(None, (r[3] if len(r) > 3 else "").lower().split(",")))) for r in read(path)}
 
-    def __init__(self, own: Path, more: Path) -> None:
+
+def differences(danbooru: dict[str, tuple], gelbooru: dict[str, tuple]) -> dict[str, str]:
+    """Danbooru name: Gelbooru name, only where both clearly mean the same thing: about as many pictures, and the Danbooru name hardly used there."""
+    leads = {a: name for name, row in gelbooru.items() for a in row[2]}
+    out = {}
+    for name, (kind, count, other) in danbooru.items():
+        here = gelbooru.get(name, (0, 0))[1]
+        to = leads.get(name)
+        if to and to != "bad_tag" and to not in danbooru and gelbooru[to][0] != DEAD and here < gelbooru[to][1] * .5 and .5 <= gelbooru[to][1] / max(count, 1) <= 3:
+            out[name] = to
+        elif here < count * .1:
+            most, to = max(((gelbooru[a][1], a) for a in other if a in gelbooru and a not in danbooru and gelbooru[a][0] == kind), default=(0, ""))
+            if most >= count * .5 and most > here * 10:
+                out[name] = to
+    return out
+
+
+class Tags:
+    """`own` holds the Chinese names (tag, kind, count, names); the other two are the lists of the two sites (tag, kind, count, other names)."""
+
+    def __init__(self, own: Path, danbooru: Path, gelbooru: Path) -> None:
         chinese = {r[0]: r for r in read(own)}
-        rows = {r[0]: (r[0], int(r[1]), int(r[2]), tuple(filter(None, (r[3] if len(r) > 3 else "").lower().split(",")))) for r in read(more)}
+        first, second = table(danbooru), table(gelbooru)
+        self.renamed = differences(first, second)
         for name, row in chinese.items():
-            rows.setdefault(name, (name, int(row[1]), int(row[2]), ()))
+            first.setdefault(name, (int(row[1]), int(row[2]), ()))
+        known = {a for row in first.values() for a in row[2]}
+        rows: dict[str, tuple] = {}         # name, kind, rank, other names, number of pictures, only on Gelbooru
+        for name, (kind, count, other) in first.items():
+            to = self.renamed.get(name, name)
+            if to not in rows and not NEVER.search(name):
+                rows[to] = (to, kind, count, other if to == name else (name, *(o for o in other if o != to)), count, False)
+        for name, (kind, count, other) in second.items():       # these come after everything Danbooru has
+            if count >= FEWEST and kind in (0, ARTIST, 3, 4) and name not in first and name not in rows and name not in known and not any(o in first for o in other):
+                rows[name] = (name, kind, count / 1e7, other[:8], count, True)
         self.total = len(rows)
-        self.names = {name: tuple(row[3].split()) for name, row in chinese.items() if len(row) > 3}
+        self.names = {self.renamed.get(name, name): tuple(row[3].split()) for name, row in chinese.items() if len(row) > 3}
         self.rows = sorted((r for r in rows.values() if (r[1] != META or r[0] in self.names) and not NEVER.search(r[0])), key=lambda r: -r[2])
         self.translated = [(r, tuple(map(plain, self.names[r[0]]))) for r in self.rows if r[0] in self.names]
         self.words: dict[str, tuple] = {}
@@ -65,7 +100,7 @@ class Tags:
         best: list[float] = []          # the scores that count so far, the lowest first
         inner = ("_" + q, "(" + q)
         for row in self.rows:
-            name, kind, count, other = row
+            name, kind, count, other = row[:4]
             if len(best) == LIMIT and count < best[0]:
                 break           # sorted by count: nothing better can follow
             if artist and kind != ARTIST:
@@ -120,7 +155,7 @@ class Tags:
     def _row(self, row: tuple) -> dict[str, Any]:
         if isinstance(row[0], tuple):
             return {"text": ", ".join(written(r[0], r[1]) for r in row), "zh": "", "kind": -1, "count": 0}
-        return {"text": written(row[0], row[1]), "zh": "、".join(self.names.get(row[0], ())[:2]), "kind": row[1], "count": row[2]}
+        return {"text": written(row[0], row[1]), "zh": "、".join(self.names.get(row[0], ())[:2]), "kind": row[1], "count": row[4], **({"only": True} if row[5] else {})}
 
     def _find(self, text: str) -> dict[str, Any]:
         """Suggestions for what stands before the cursor. In a sentence only its last words are looked up; `used` says how much."""

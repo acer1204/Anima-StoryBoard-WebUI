@@ -3,8 +3,9 @@
 用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」，畫 Anima 模型的圖。介面是繁體中文。
 
 - **生成頁只放每次會用到的**：提示詞、LoRA、比例、品質、參考圖。其他參數放在「設定」。
-- **選詞**：勾選式提示詞，隨機的項目可以看全部候選，也可以指定其中一個。
-- **打字時列出標籤**：打中文或英文都可以，方向鍵選、Enter 加入。常用的約 3,400 個標籤附中文。
+- **選詞**：照部位和用途分類，中文點選，可以選很多個，衣服和配件可以再選顏色。
+- **隨機靈感**：DaSiWa 作者的詞庫，隨機的項目可以看全部候選，也可以指定其中一個。
+- **打字時列出標籤**：打中文或英文都可以，方向鍵選、Enter 加入。常用的約 4,700 個標籤附中文。
 - **我的選單**：勾好幾個 LoRA，設好權重和提示詞存成一組，之後點一下全部帶入。
 - **圖庫**：自己決定哪些圖要存。圖片裡有完整設定，匯入後可以還原。
 - 工作流的 64 種開關組合，都和 ComfyUI 自己送出的內容比對過。
@@ -49,7 +50,7 @@
 | 分頁 | 做什麼 |
 |---|---|
 | 生成 | 提示詞、LoRA、比例、品質、參考圖 |
-| 選詞 | 勾選式提示詞（DaSiWa Wildcard & Preset Prompt Builder） |
+| 選詞 | 「自己選」是分類好的標籤，點一下就加進提示詞；「隨機靈感」是 DaSiWa Wildcard & Preset Prompt Builder |
 | LoRA | 「我的選單」是一組組的 LoRA＋權重＋提示詞；「所有檔案」是全部已安裝的檔案，可以分類 |
 | 圖庫 | 存下來的圖和匯入的圖，可以沿用設定、重畫、再精修；沒存的在「未保存」，留最近 100 張 |
 | 設定 | 步數、CFG、取樣器、精修、放大、模型檔案、存檔格式、常用設定 |
@@ -59,11 +60,16 @@
 `data/`：`sets.json` 是我的選單，`menu.json` 是 LoRA 的分類和設定，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖。這個資料夾不會進 git。
 存到圖庫的圖片由 ComfyUI 放在它的 `output/image/日期/`。
 
-## 完整的標籤清單（可以不裝）
+## 標籤從哪裡來
 
-內建的清單（`darkarts/tags_zh.csv`）是約 3,400 個附中文的常用標籤。想用英文找到全部 Danbooru 標籤，請自己放一份 CSV 到 `data/tags.csv`，再重新啟動。
-格式和 [a1111-sd-webui-tagcomplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) 的標籤檔一樣：`標籤,類型,數量,"別名,別名"`。
-`loli`、`shota` 這類標籤不會列出來。
+`tagdata/` 是別人整理的原版標籤表，出處和授權寫在[說明](tagdata/README.md)：Gelbooru（2025-09-09）和 Danbooru（2025-09-01）。選這個時間，是因為 Anima 的動漫資料收到 2025 年 9 月。
+
+- 兩站寫法不同時，用 Gelbooru 的寫法（[Anima 官方的建議](https://huggingface.co/circlestone-labs/Anima)）。打 Danbooru 的寫法也找得到，會自動換過去。
+- 只有 Gelbooru 才有的標籤排在後面，並標示「只在 Gelbooru」。
+- 少於 20 張圖的標籤不列出來；`loli`、`shota` 這類標籤也不列。
+- 中文名稱（`darkarts/tags_zh.csv`）和「自己選」的分類（`darkarts/picker.csv`）是本專案自己整理的，可以直接改，改完重新啟動。
+
+列在清單裡不代表模型一定畫得出來，圖越多的標籤通常越可靠。
 
 ## 測試
 
@@ -76,5 +82,7 @@
 本程式採用 [MIT](LICENSE)。
 
 **`workflow/` 資料夾不在 MIT 範圍內**：裡面的工作流是 [Darksidewalker](https://github.com/darksidewalker/dasiwa-comfyui-workflows) 的作品，採用 [GPL-3.0](workflow/LICENSE)，詳見[說明](workflow/README.md)。
+
+**`tagdata/` 資料夾也不在 MIT 範圍內**：是別人整理的標籤表，詳見[說明](tagdata/README.md)。
 
 節點包、模型和 LoRA 不在本專案裡，請依各自的授權使用。

@@ -63,7 +63,7 @@ async function look() {
   if (!answer.rows.length) return close();
   found = { ...answer, start: now.end - answer.used, end: now.end, bracket: now.bracket };
   fill(list, ...answer.rows.map((r, i) => h('div', { class: 'tag-row', role: 'option', id: `suggest-${i}`, onpointerdown: e => e.preventDefault(), onclick: () => take(i) },
-    h('b', {}, r.text.replaceAll('\\', '')), h('span', {}, r.zh), h('small', {}, KIND[r.kind] || (r.kind === 5 ? '畫質' : number(r.count))))));
+    h('b', {}, r.text.replaceAll('\\', '')), h('span', {}, r.zh), r.only && h('small', { class: 'only', title: 'Danbooru 沒有這個標籤，Anima 不一定認得' }, '只在 Gelbooru'), h('small', {}, KIND[r.kind] || (r.kind === 5 ? '畫質' : number(r.count))))));
   (box.closest('dialog') || document.body).append(list);      // only inside an open dialog it is on top
   list.scrollTop = 0;
   box.setAttribute('aria-expanded', 'true');

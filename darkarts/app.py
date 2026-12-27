@@ -18,13 +18,14 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 from PIL import Image, ImageOps
 
-from . import ROOT, VERSION, builder, graph, reader, settings
+from . import ROOT, VERSION, builder, graph, picker, reader, settings
 from .catalog import Catalog
 from .comfy import Comfy, ComfyError
 from .settings import Bad
 from .store import Store
 from .tags import Tags
 
+HERE = Path(__file__).parent
 LOCAL = {"127.0.0.1", "localhost", "::1"}
 MAX_UPLOAD = 100 << 20
 UNSAVED = 100   # so many pictures that were not saved stay available
@@ -68,7 +69,8 @@ class App:
     def __init__(self, config: dict[str, Any], data: Path):
         self.config = config
         self.store = Store(data)
-        self.tags = Tags(Path(__file__).with_name("tags_zh.csv"), data / "tags.csv")
+        self.tags = Tags(HERE / "tags_zh.csv", ROOT / "tagdata" / "danbooru_2025-09-01_pt20-ia-dd.csv", ROOT / "tagdata" / "gelbooru-09-09-2025.csv")
+        self.shelves = json.dumps(picker.shelves(HERE / "picker.csv", HERE / "tags_zh.csv", self.tags.renamed), ensure_ascii=False)
         self.comfy = Comfy(config["comfy_url"], self.on_event)
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()
@@ -602,6 +604,9 @@ class App:
     async def suggest(self, request: web.Request) -> web.Response:
         return web.json_response(self.tags.find(request.query.get("q", "")[-200:]))
 
+    async def picker(self, _: web.Request) -> web.Response:
+        return web.json_response(text=self.shelves)
+
     async def index(self, _: web.Request) -> web.Response:
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8").replace("{{v}}", VERSION)
         return web.Response(text=page, content_type="text/html")
@@ -640,7 +645,7 @@ class App:
         app.on_shutdown.append(self.stop)
         app.add_routes([
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
-            web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest),
+            web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest), web.get("/api/picker", self.picker),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
             web.post("/api/menu", self.save_menu), web.post("/api/sets", self.save_sets), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),

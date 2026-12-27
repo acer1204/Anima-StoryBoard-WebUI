@@ -25,7 +25,7 @@ addEventListener('pointerdown', () => { pointer = true; }, true);
 for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => setTimeout(() => { pointer = false; const run = later; later = null; run?.(); }, 0), true);
 const calm = run => { if (pointer) later = run; else run(); };
 
-export function page() {
+export function page(tabs) {
   const root = h('div', { class: 'sheet builder' });
   const side = h('nav', { class: 'cats', 'aria-label': '分類' });
   const list = h('div', { class: 'subjects' });
@@ -129,7 +129,7 @@ export function page() {
 
   const drawAll = () => { if (library) { drawSide(); drawList(); drawResult(); } };
   const box = h('input', { type: 'search', placeholder: '搜尋所有分類', 'aria-label': '搜尋', value: search, oninput: e => { search = e.target.value.trim().toLowerCase(); drawSide(); drawList(); } });
-  root.append(h('div', { class: 'builder-left' }, box, side), list, result);
+  root.append(h('div', { class: 'builder-left' }, tabs, box, side), list, result);
   (async () => {
     try {
       if (!library || !Object.keys(library).length) library = await api('/api/library');

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from darkarts import builder, catalog, graph, reader, settings  # noqa: E402
+from darkarts import builder, catalog, graph, picker, reader, settings  # noqa: E402
 from darkarts.tags import Tags  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -221,8 +221,9 @@ class Checks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             more = Path(folder) / "tags.csv"
             more.write_text('long_hair,0,5000,"longhair"\nlong_sleeves,0,4000,\nblue_eyes,0,3000,\neyes_visible_through_hair,0,50,\nsome_artist,1,40,\nlink_(zelda),4,30,\n>_<,0,20,\nloli,0,900,\nbad_id,5,9000,\n', encoding="utf-8")
-            t = Tags(ROOT / "darkarts" / "tags_zh.csv", more)
-            empty = Tags(ROOT / "darkarts" / "tags_zh.csv", Path(folder) / "none.csv")
+            none = Path(folder) / "none.csv"
+            t = Tags(ROOT / "darkarts" / "tags_zh.csv", more, none)
+            empty = Tags(ROOT / "darkarts" / "tags_zh.csv", none, none)
         texts = lambda q, tags=t: [r["text"] for r in tags.find(q)["rows"]]
         self.assertEqual((texts("long")[0], texts("longhair")[0]), ("very long hair", "long hair"))
         self.assertIn("blue eyes", texts("lue ey"))
@@ -234,6 +235,31 @@ class Checks(unittest.TestCase):
         self.assertEqual((t.find("1girl 藍眼")["used"], t.find("in the xq")["rows"]), (2, []))
         found = t.find("a girl with long ha")
         self.assertEqual((found["whole"], found["used"], found["rows"][0]["text"]), (False, 7, "long hair"))
+
+    def test_two_sites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            one, two = Path(folder) / "danbooru.csv", Path(folder) / "gelbooru.csv"
+            one.write_text('shirow_x,1,900,\ntanlines,0,3000,\nsame,0,500,\nsweaty_arms,0,300,\nposing,0,900,\nnewsboy_cap,0,2000,cabbie_hat\nbig_a,0,1000,big_b\n', encoding="utf-8")
+            two.write_text('shirou_x,1,1000,shirow_x\ntanline,0,4000,tanlines\nsame,0,600,\nsweat,0,90000,sweaty_arms\nbad_tag,0,1000,posing\ncabbie_hat,0,1900,\nnewsboy_cap,0,20,\nbig_a,0,900,\nbig_b,0,900,\n'
+                           'only_here,0,99999,also_here\nrare_here,0,3,\ndead_here,6,9999,\nloli_here,0,9999,\n', encoding="utf-8")
+            t = Tags(ROOT / "darkarts" / "tags_zh.csv", one, two)
+        self.assertEqual(t.renamed, {"shirow_x": "shirou_x", "tanlines": "tanline", "newsboy_cap": "cabbie_hat"})       # not where Gelbooru only has something wider
+        texts = lambda q: [r["text"] for r in t.find(q)["rows"]]
+        self.assertEqual((texts("shirow x"), texts("newsboy"), texts("曬痕")[0]), (["@shirou x"], ["cabbie hat"], "tanline"))
+        self.assertEqual((texts("only h"), t.find("only h")["rows"][0]["only"], texts("ly_here"), "only" in t.find("same")["rows"][0]), (["only here"], True, ["only here"], False))
+
+    def test_picker(self):
+        own = ROOT / "darkarts" / "tags_zh.csv"
+        shelves = picker.shelves(ROOT / "darkarts" / "picker.csv", own, {"tanlines": "tanline"})
+        items = [(s["name"], g["name"], i) for s in shelves for g in s["groups"] for i in g["items"]]
+        words = [i["text"] for _, _, i in items] + [look[1] for _, _, i in items for look in i.get("looks", [])]
+        self.assertEqual(len(words), len(set(words)))       # every word lies in one place only
+        place = {i["text"]: (s, g) for s, g, i in items}
+        self.assertEqual((place["shirt"][0], place["jeans"], place["sneakers"][1]), ("上衣", ("下身", "褲子"), "鞋子"))
+        shirt = next(i for _, _, i in items if i["text"] == "shirt")
+        self.assertIn(["白", "white shirt", "white"], shirt["looks"])
+        self.assertNotIn("white shirt", place)
+        self.assertIn("tanline", place)
 
     def test_sets(self):
         row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}
