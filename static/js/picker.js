@@ -5,10 +5,12 @@ import { wordsIn, has, add, remove, swap } from './words-text.js';
 import * as random from './builder.js';
 
 const KEY = 'darkarts.words';       // which of the two ways was used last
+const ADULT = 'darkarts.adult';     // '1': the category 成人 stays open in this browser
 const FEW = 30;                     // so many words of a group are shown at first
 const COLOURS = { black: '#222', white: '#fff', grey: '#8b8b8b', red: '#d3342f', pink: '#f29bbb', orange: '#ee8a2c', yellow: '#f3d447', green: '#46a24f', aqua: '#5fd4d6', blue: '#3b6fd8', purple: '#8a52c4', brown: '#7d5236',
   silver: '#c9ced6', gold: '#d8ac3c', light_blue: '#a5d3f5', dark_blue: '#1f2f6b', light_green: '#a9e0a0', dark_green: '#1f5a32', light_purple: '#cbaaeb', light_brown: '#b98a63' };
 let shelves = null;
+let adultOpen = (() => { try { return localStorage.getItem(ADULT) === '1'; } catch { return false; } })();
 let open = 0;
 let search = '';
 let side = 'prompt';
@@ -79,17 +81,28 @@ function own(tabs) {
         g.items.length > FEW + 6 && h('button', { type: 'button', class: 'chip rest', id: `m ${key}`, onclick: () => { full ? whole.delete(key) : whole.add(key); drawList(); } }, full ? '收起' : `看全部 ${g.items.length} 個`)));
   }
 
+  function openAdult(yes) {
+    adultOpen = yes;
+    try { localStorage.setItem(ADULT, yes ? '1' : '0'); } catch { /* private window */ }
+    drawList();
+    if (!search) list.scrollTop = 0;      // in a search the words appear where the button was
+  }
+  const closed = text => h('div', { class: 'shut' }, h('p', {}, text), h('button', { type: 'button', id: 'adult', onclick: () => openAdult(true) }, '展開'));
+
   function results() {
     const q = squeeze(search);
     const out = [];
+    let hidden = 0;
     for (const s of shelves) for (const g of s.groups) {
       const items = [];
       for (const x of g.items) {
         if (squeeze(`${x.zh} ${x.also} ${english(x.text)}`).includes(q)) items.push(x);
         for (const [label, text] of x.looks || []) if (squeeze(label + x.zh) === q || (q.length > 2 && squeeze(english(text)) === q)) items.push({ text, zh: label + x.zh, also: '' });
       }
-      if (items.length) out.push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
+      if (s.adult && !adultOpen) hidden += items.length;
+      else if (items.length) out.push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
     }
+    if (hidden) return [...out, closed(`「成人」分類裡還有 ${hidden} 個，展開後才會列出。`)];
     return out.length ? out : [h('p', { class: 'muted' }, '這裡沒有。在右邊的框裡打字，可以找全部的標籤。')];
   }
 
@@ -106,7 +119,9 @@ function own(tabs) {
     const top = list.scrollTop;
     const page = window.scrollY;
     const s = shelves[open];
-    fill(list, search ? results() : s.groups.map(g => group(g, `${s.name} ${g.name}`, g.name)));
+    fill(list, search ? results() : s.adult && !adultOpen ? closed('這裡是裸露和性行為的詞，未滿 18 歲請勿展開。') : [
+      s.adult && h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip', id: 'adult', onclick: () => openAdult(false) }, '收起成人分類')),
+      s.groups.map(g => group(g, `${s.name} ${g.name}`, g.name))]);
     list.scrollTop = top;
     window.scrollTo(0, page);
     if (focus && !root.contains(document.activeElement)) document.getElementById(focus)?.focus({ preventScroll: true });

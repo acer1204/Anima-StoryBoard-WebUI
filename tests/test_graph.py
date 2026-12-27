@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import random
+import re
 import sys
 import tempfile
 import unittest
@@ -260,6 +261,24 @@ class Checks(unittest.TestCase):
         self.assertIn(["白", "white shirt", "white"], shirt["looks"])
         self.assertNotIn("white shirt", place)
         self.assertIn("tanline", place)
+        self.assertEqual([s["name"] for s in shelves if s.get("adult")], ["成人"])
+        self.assertTrue(shelves[-1]["adult"])
+        self.assertEqual((place["bra"], place["large breasts"][0], place["nude"][0]), (("整套服裝", "內衣褲"), "身體", "成人"))
+        self.assertFalse([w for w in words if re.search(r"\b(loli|shota|child|baby|rape|forced|animal penis|bestiality)\b", w) and w != "baby animal"])
+
+    def test_harmless_sentences(self):
+        """A short Chinese name of an adult tag must not be found inside an ordinary sentence."""
+        data = ROOT / "tagdata"
+        t = Tags(ROOT / "darkarts" / "tags_zh.csv", next(data.glob("danbooru*.csv")), next(data.glob("gelbooru*.csv")), picker.adult(ROOT / "darkarts" / "picker.csv"))
+        shelves = picker.shelves(ROOT / "darkarts" / "picker.csv", ROOT / "darkarts" / "tags_zh.csv", t.renamed)
+        adult = {i["text"] for g in shelves[-1]["groups"] for i in g["items"]}
+        for q in ("女生用手做愛心", "從水中出現的女孩", "露出微笑的女孩", "城市上空的夜景", "雙手交叉站在路口", "拿著百合花", "雙腿交叉坐著", "十指交扣", "跨坐在機車上", "拿著綑綁的木柴", "掀起窗簾", "聖光照在教堂", "裙下短褲", "bl",
+                  "女孩在午後入睡", "側躺後入睡的女孩", "帽子戴在正常位置", "女生開心做愛心", "站著做愛心的女孩", "女孩叫做愛麗絲", "在門口交談的兩個女生", "陽光從窗內射進來", "火山口爆發", "牛乳交給女孩", "三人行走在街上", "兩女一男在餐廳吃飯",
+                  "坐在對面座位的女孩", "陽光射在臉上", "戴著小胸針的女孩", "側胸口袋", "女孩胸貼著牆", "旁邊有碼頭的海邊", "瀏海剛好遮住眼睛", "手指插入口袋", "女孩正在脫鞋", "吃蟹肉棒", "吹簫的古裝美女", "空調教室裡的學生", "浪潮吹拂的海邊", "冬天只穿外套的女孩"):
+            found = {x for r in t.find(q)["rows"][:4] for x in r["text"].split(", ")}
+            self.assertFalse(found & adult, q)
+        self.assertEqual(t.find("戴著小胸針的女孩")["rows"][0]["text"], "brooch, 1girl")
+        self.assertEqual([t.find(q)["rows"][0]["text"] for q in ("騎乘位", "三人行", "做愛", "裸體的女人")], ["cowgirl position", "threesome", "sex", "nude, 1girl"])
 
     def test_sets(self):
         row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}

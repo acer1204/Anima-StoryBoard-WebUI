@@ -69,7 +69,7 @@ class App:
     def __init__(self, config: dict[str, Any], data: Path):
         self.config = config
         self.store = Store(data)
-        self.tags = Tags(HERE / "tags_zh.csv", ROOT / "tagdata" / "danbooru_2025-09-01_pt20-ia-dd.csv", ROOT / "tagdata" / "gelbooru-09-09-2025.csv")
+        self.tags = Tags(HERE / "tags_zh.csv", ROOT / "tagdata" / "danbooru_2025-09-01_pt20-ia-dd.csv", ROOT / "tagdata" / "gelbooru-09-09-2025.csv", picker.adult(HERE / "picker.csv"))
         self.shelves = json.dumps(picker.shelves(HERE / "picker.csv", HERE / "tags_zh.csv", self.tags.renamed), ensure_ascii=False)
         self.comfy = Comfy(config["comfy_url"], self.on_event)
         self.catalog = Catalog(self.comfy)

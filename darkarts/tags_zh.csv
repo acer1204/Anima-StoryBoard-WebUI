@@ -4729,3 +4729,309 @@ graphite_(medium),5,11625,鉛筆畫
 marker_(medium),5,14193,麥克筆
 acrylic_paint_(medium),5,2230,壓克力畫
 pastel_(medium),5,698,粉彩
+underwear,0,874919,內衣褲 內衣 貼身衣物
+bra,0,229277,胸罩 內衣 文胸 奶罩
+panties,0,710419,內褲 女用內褲 三角褲
+lingerie,0,60414,情趣內衣 性感內衣 蕾絲內衣
+underwear_only,0,71226,只穿內衣褲 只穿內衣
+sports_bra,0,38332,運動內衣 運動胸罩
+strapless_bra,0,3192,無肩帶胸罩
+lace_bra,0,3780,蕾絲胸罩 蕾絲內衣
+lace_panties,0,4933,蕾絲內褲
+bow_bra,0,16386,蝴蝶結胸罩
+bow_panties,0,47854,蝴蝶結內褲
+side-tie_panties,0,44319,綁帶內褲 側綁內褲
+string_panties,0,14530,細繩內褲
+highleg_panties,0,24030,高衩內褲
+lowleg_panties,0,7438,低腰內褲
+thong,0,36889,丁字褲
+g-string,0,3677,細帶丁字褲 G弦褲
+micro_panties,0,2501,極小內褲 迷你內褲
+micro_bra,0,1032,極小胸罩 迷你胸罩
+cat_lingerie,0,6208,貓咪內衣
+bridal_lingerie,0,1106,新娘內衣
+babydoll,0,11865,娃娃裝睡衣 薄紗睡衣
+negligee,0,3337,薄紗睡裙 性感睡裙
+bodystocking,0,22325,連身絲襪 連身網襪
+garter_belt,0,31924,吊襪腰帶 吊襪帶腰帶
+bandeau,0,22471,裹胸 平口胸衣
+sarashi,0,29247,纏胸布
+chest_sarashi,0,10478,胸部纏布 裹胸布
+fundoshi,0,10846,兜襠布 日式丁字褲
+no_bra,0,110603,沒穿胸罩 沒穿內衣
+no_panties,0,102473,沒穿內褲
+bra_strap,0,9877,胸罩肩帶 內衣肩帶
+bra_peek,0,5851,露出胸罩邊 內衣若隱若現
+bra_visible_through_clothes,0,9489,衣服透出胸罩 透出內衣
+panties_under_pantyhose,0,31592,褲襪下的內褲
+male_underwear,0,18764,男用內褲 男性內褲
+boxers,0,3495,四角褲
+briefs,0,3061,男用三角褲
+boxer_briefs,0,1865,平口男內褲 貼身四角褲
+breasts,0,3977850,胸部 乳房 奶子
+small_breasts,0,571426,小胸部 貧乳
+medium_breasts,0,1000701,中等胸部 普通胸部
+large_breasts,0,1819095,大胸部 巨乳
+huge_breasts,0,254206,超大胸部 爆乳 超巨乳
+gigantic_breasts,0,11979,極大胸部 魔乳
+cleavage,0,1146743,乳溝 事業線
+sideboob,0,133295,側乳
+underboob,0,111070,下乳露出 下半乳房
+perky_breasts,0,4800,挺拔胸部
+sagging_breasts,0,7754,下垂胸部
+hanging_breasts,0,23108,垂下的胸部
+breasts_apart,0,51328,外擴胸部
+bouncing_breasts,0,31120,晃動的胸部 乳搖
+breasts_squeezed_together,0,30017,擠在一起的胸部 擠胸
+breast_press,0,56542,胸部擠壓 胸部互壓
+breast_rest,0,10581,胸部靠在東西上
+arm_under_breasts,0,19499,手臂托胸
+covering_breasts,0,23282,遮住胸部 遮胸
+ass,0,666972,臀部 屁股
+huge_ass,0,24678,大屁股 巨臀
+flat_ass,0,3363,平臀
+butt_crack,0,25892,股溝 臀溝
+ass_visible_through_thighs,0,101325,腿間看見臀部
+ass_focus,0,34728,臀部特寫
+breast_focus,0,2887,胸部特寫
+thigh_gap,0,85258,大腿縫 腿縫
+groin,0,161984,鼠蹊部 腹股溝
+pectorals,0,107508,胸肌
+large_pectorals,0,52189,大胸肌
+pectoral_cleavage,0,15938,胸肌溝
+bare_pectorals,0,16837,露出胸肌
+nude,0,563929,裸體 沒穿衣服
+completely_nude,0,222519,全裸 一絲不掛
+topless_female,0,78745,女性上半身全裸 女上空
+topless_male,0,47265,男性上半身赤裸 男上空
+bottomless,0,106104,下半身全裸 沒穿下半身
+convenient_censoring,0,45037,剛好遮住私處 巧妙遮掩
+nude_cover,0,5881,遮著裸體
+covering_crotch,0,14359,遮住胯下
+naked_shirt,0,17433,裸體襯衫 只穿襯衫
+naked_apron,0,11289,裸體圍裙
+naked_towel,0,14772,只圍浴巾 裸體浴巾
+naked_ribbon,0,6894,裸體緞帶
+naked_sweater,0,3857,裸體毛衣 只穿毛衣
+naked_jacket,0,4144,裸體外套 只穿外套
+naked_sheet,0,2717,裸體裹床單 只裹床單
+clothed_female_nude_male,0,45286,女穿衣男裸體
+clothed_male_nude_female,0,9553,男穿衣女裸體
+public_nudity,0,4552,公開裸露
+exhibitionism,0,8553,暴露癖 露出癖
+nipples,0,937941,乳頭 奶頭
+puffy_nipples,0,38422,膨起乳頭
+inverted_nipples,0,18347,凹陷乳頭
+dark_nipples,0,7313,深色乳頭
+large_areolae,0,27098,大乳暈
+covered_nipples,0,176103,激凸 乳頭凸起
+nipple_slip,0,19396,走光露點
+areola_slip,0,60184,露出乳暈
+nipple_piercing,0,17976,乳環 乳頭穿環
+cameltoe,0,107822,駱駝蹄 陰部輪廓
+pussy,0,415772,女性陰部 陰部 小穴
+spread_pussy,0,34179,撐開陰部
+clitoris,0,21888,陰蒂
+pubic_hair,0,154631,陰毛
+female_pubic_hair,0,99296,女性陰毛
+male_pubic_hair,0,53980,男性陰毛
+anus,0,133713,肛門
+penis,0,473829,陰莖 陽具 肉棒
+large_penis,0,34198,大陰莖
+huge_penis,0,12357,巨大陰莖
+small_penis,0,4895,小陰莖
+veiny_penis,0,30895,青筋陰莖
+testicles,0,106002,睪丸 蛋蛋
+erection,0,115440,勃起
+erection_under_clothes,0,12424,衣服下勃起
+bulge,0,39132,褲襠隆起 胯下隆起
+lactation,0,22015,泌乳 乳汁
+pubic_tattoo,0,14830,下腹刺青 淫紋
+undressing,0,61791,脫衣服 正在脫
+partially_undressed,0,7239,脫到一半 半脫
+breasts_out,0,72240,露出胸部 露胸
+one_breast_out,0,16061,露出單邊胸部
+see-through_clothes,0,175825,透視裝 透明衣服
+clothes_lift,0,233453,掀起衣服
+shirt_lift,0,91950,掀起上衣
+skirt_lift,0,81094,掀起裙子 掀裙
+dress_lift,0,36652,掀起洋裝
+bra_lift,0,10606,掀起胸罩
+clothes_pull,0,90529,拉下衣服
+shirt_pull,0,9132,拉下上衣 拉下領口
+skirt_pull,0,10209,拉下裙子
+dress_pull,0,6301,拉下洋裝
+bra_pull,0,7808,拉下胸罩
+panty_pull,0,52201,拉下內褲
+panties_aside,0,26465,內褲撥到旁邊
+panties_around_one_leg,0,22940,內褲掛在單腳
+panties_around_ankles,0,583,內褲掛在腳踝
+unworn_panties,0,9884,脫下的內褲
+unworn_bra,0,5544,脫下的胸罩
+wet_panties,0,6901,濕內褲
+crotchless_panties,0,3382,開襠內褲
+cupless_bra,0,2712,開杯胸罩
+pasties,0,28012,乳貼 胸貼
+heart_pasties,0,10000,愛心乳貼
+wardrobe_malfunction,0,10075,衣服意外走光
+flashing,0,6397,故意露給人看
+upskirt,0,35330,裙底
+pantyshot,0,71494,內褲走光
+spread_legs,0,288583,張開雙腿 雙腿張開
+presenting,0,17473,擺出邀請姿勢
+sexually_suggestive,0,14945,性暗示
+aroused,0,4343,性興奮 慾火焚身
+grabbing_own_breast,0,16566,揉自己的胸部
+grabbing_another's_breast,0,76885,揉對方的胸部
+grabbing_another's_ass,0,25007,抓對方的屁股
+breast_sucking,0,13825,吸胸部
+nipple_stimulation,0,28740,刺激乳頭
+nipple_tweak,0,19500,捏乳頭
+french_kiss,0,16895,舌吻 法式接吻
+straddling,0,81140,跨坐在對方身上
+girl_on_top,0,74059,女生壓在對方身上 女生在上面
+masturbation,0,41415,自慰
+female_masturbation,0,30299,女性自慰
+male_masturbation,0,7145,男性自慰
+fingering,0,37540,手指插入陰部 手指插入 指交
+sex,0,309730,性行為 做愛 性交
+hetero,0,622292,男女戀 異性戀
+yuri,0,257199,女女戀 百合戀
+yaoi,0,86885,男男戀
+vaginal,0,226948,陰道性交
+anal,0,59582,肛交
+oral,0,93487,口交
+fellatio,0,77495,吹簫 幫男生口交
+cunnilingus,0,12847,舔陰 幫女生口交
+deepthroat,0,6058,深喉
+handjob,0,42456,打手槍 手交
+paizuri,0,47490,乳交
+footjob,0,9495,足交 足部性交
+thigh_sex,0,4337,素股 腿交
+tribadism,0,3812,磨豆腐 女女磨蹭
+clothed_sex,0,43520,穿著衣服做愛
+imminent_vaginal,0,6561,即將插入
+implied_sex,0,11781,暗示性行為
+happy_sex,0,18130,開心地做愛 開心做愛
+after_sex,0,42612,做愛之後 事後
+group_sex,0,66527,多人性愛 群交
+threesome,0,34722,三人性愛 三人行
+ffm_threesome,0,14386,兩女一男性愛
+mmf_threesome,0,14972,兩男一女性愛
+missionary,0,36485,正常位 傳教士體位
+sex_from_behind,0,76679,後入 背後位
+doggystyle,0,34403,狗爬式 後背位
+prone_bone,0,5226,趴著後入
+cowgirl_position,0,47370,騎乘位 女上位
+reverse_cowgirl_position,0,10579,背面騎乘位
+squatting_cowgirl_position,0,8511,蹲著騎乘
+standing_sex,0,17079,站著做愛
+upright_straddle,0,6011,面對面跨坐
+reverse_upright_straddle,0,4858,背對跨坐
+mating_press,0,4556,種付位 壓腿正常位
+spooning,0,2506,側躺相擁 湯匙式 側臥位
+69,0,2949,六九式 互相口交
+straddling_paizuri,0,4095,跨坐乳交
+orgasm,0,19052,高潮
+female_orgasm,0,11239,女性高潮
+ahegao,0,22688,阿黑顏 高潮臉
+pussy_juice,0,123873,愛液 淫水
+female_ejaculation,0,11562,潮吹
+ejaculation,0,57986,射精
+cum,0,280451,精液
+cum_in_pussy,0,116450,內射 中出
+cum_in_mouth,0,33368,口內射精 口爆
+cum_on_body,0,106223,射在身上
+cum_on_breasts,0,45170,射在胸部
+cum_on_ass,0,8950,射在屁股
+facial,0,51406,顏射 射在臉上
+cum_overflow,0,30232,精液溢出
+sex_toy,0,59570,情趣用品 性玩具
+vibrator,0,25883,按摩棒 震動棒
+egg_vibrator,0,6346,跳蛋
+dildo,0,25392,假陽具
+anal_beads,0,7903,拉珠 肛門拉珠
+butt_plug,0,5891,肛塞
+anal_tail,0,6632,肛塞尾巴
+condom,0,38298,保險套 避孕套
+used_condom,0,16025,用過的保險套
+condom_wrapper,0,15475,保險套包裝
+condom_in_mouth,0,6434,嘴咬保險套
+bdsm,0,73392,調教 BDSM
+bondage,0,62044,情趣綑綁 被束縛 被綑綁
+shibari,0,18125,繩縛 龜甲縛
+shibari_over_clothes,0,5412,衣服外繩縛
+bondage_outfit,0,3105,束縛裝
+uncensored,0,156269,無碼 無修正
+censored,0,526176,有碼 有修正
+mosaic_censoring,0,233670,馬賽克遮擋
+bar_censor,0,180470,黑條遮擋
+heart_censor,0,20734,愛心遮擋
+steam_censor,0,3494,蒸氣遮住私處
+hair_censor,0,11132,頭髮遮住私處
+light_censor,0,2043,光線遮住私處 聖光
+black_bra,0,70674,黑色胸罩 黑胸罩
+white_bra,0,38014,白色胸罩 白胸罩
+grey_bra,0,2576,灰色胸罩 灰胸罩
+red_bra,0,9146,紅色胸罩 紅胸罩
+pink_bra,0,22808,粉紅色胸罩 粉紅胸罩
+orange_bra,0,927,橘色胸罩 橘胸罩
+yellow_bra,0,2975,黃色胸罩 黃胸罩
+green_bra,0,4682,綠色胸罩 綠胸罩
+aqua_bra,0,1295,水藍色胸罩 水藍胸罩
+blue_bra,0,13816,藍色胸罩 藍胸罩
+purple_bra,0,8574,紫色胸罩 紫胸罩
+brown_bra,0,1316,棕色胸罩 棕胸罩
+striped_bra,0,3923,條紋胸罩
+plaid_bra,0,1059,格紋胸罩
+polka_dot_bra,0,2329,圓點胸罩
+print_bra,0,2313,印花胸罩
+frilled_bra,0,9790,荷葉邊胸罩
+lace-trimmed_bra,0,14265,蕾絲邊胸罩
+black_panties,0,152930,黑色內褲 黑內褲
+white_panties,0,207726,白色內褲 白內褲
+grey_panties,0,5816,灰色內褲 灰內褲
+red_panties,0,16390,紅色內褲 紅內褲
+pink_panties,0,53330,粉紅色內褲 粉紅內褲
+orange_panties,0,1812,橘色內褲 橘內褲
+yellow_panties,0,6185,黃色內褲 黃內褲
+green_panties,0,9747,綠色內褲 綠內褲
+aqua_panties,0,2166,水藍色內褲 水藍內褲
+blue_panties,0,27220,藍色內褲 藍內褲
+purple_panties,0,15621,紫色內褲 紫內褲
+brown_panties,0,1763,棕色內褲 棕內褲
+two-tone_panties,0,750,雙色內褲
+striped_panties,0,44754,條紋內褲
+plaid_panties,0,1561,格紋內褲
+polka_dot_panties,0,7371,圓點內褲
+print_panties,0,9665,印花內褲
+frilled_panties,0,9780,荷葉邊內褲
+lace-trimmed_panties,0,13364,蕾絲邊內褲
+black_sports_bra,0,13658,黑色運動內衣 黑運動內衣
+white_sports_bra,0,5039,白色運動內衣 白運動內衣
+grey_sports_bra,0,2811,灰色運動內衣 灰運動內衣
+red_sports_bra,0,1366,紅色運動內衣 紅運動內衣
+pink_sports_bra,0,981,粉紅色運動內衣 粉紅運動內衣
+orange_sports_bra,0,455,橘色運動內衣 橘運動內衣
+yellow_sports_bra,0,482,黃色運動內衣 黃運動內衣
+green_sports_bra,0,641,綠色運動內衣 綠運動內衣
+blue_sports_bra,0,1946,藍色運動內衣 藍運動內衣
+purple_sports_bra,0,584,紫色運動內衣 紫運動內衣
+two-tone_sports_bra,0,1710,雙色運動內衣
+black_male_underwear,0,3434,黑色男用內褲 黑男用內褲
+white_male_underwear,0,3565,白色男用內褲 白男用內褲
+grey_male_underwear,0,772,灰色男用內褲 灰男用內褲
+red_male_underwear,0,1049,紅色男用內褲 紅男用內褲
+green_male_underwear,0,500,綠色男用內褲 綠男用內褲
+blue_male_underwear,0,939,藍色男用內褲 藍男用內褲
+black_garter_belt,0,2822,黑色吊襪腰帶 黑吊襪腰帶
+white_garter_belt,0,1283,白色吊襪腰帶 白吊襪腰帶
+lace-trimmed_garter_belt,0,463,蕾絲邊吊襪腰帶
+black_babydoll,0,1342,黑色娃娃裝睡衣 黑娃娃裝睡衣
+white_babydoll,0,1306,白色娃娃裝睡衣 白娃娃裝睡衣
+pink_babydoll,0,711,粉紅色娃娃裝睡衣 粉紅娃娃裝睡衣
+frilled_babydoll,0,505,荷葉邊娃娃裝睡衣
+black_bandeau,0,1733,黑色裹胸 黑裹胸
+white_bandeau,0,1463,白色裹胸 白裹胸
+red_bandeau,0,1151,紅色裹胸 紅裹胸
+blue_bandeau,0,544,藍色裹胸 藍裹胸

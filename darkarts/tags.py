@@ -9,12 +9,13 @@ import heapq
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection
 
 ARTIST, META, DEAD = 1, 5, 6
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 NEVER = re.compile(r"(^|[_(])(loli|lolicon|shota|shotacon|toddlercon)([_)]|$)")
 LIMIT = 12
+CLEAR = {"裸體", "全裸"}        # adult words that mean nothing else, wherever they stand in a sentence
 FEWEST = 20        # pictures a tag needs to be listed; Danbooru's list has the same limit
 
 
@@ -64,7 +65,7 @@ def differences(danbooru: dict[str, tuple], gelbooru: dict[str, tuple]) -> dict[
 class Tags:
     """`own` holds the Chinese names (tag, kind, count, names); the other two are the lists of the two sites (tag, kind, count, other names)."""
 
-    def __init__(self, own: Path, danbooru: Path, gelbooru: Path) -> None:
+    def __init__(self, own: Path, danbooru: Path, gelbooru: Path, adult: Collection[str] = ()) -> None:
         chinese = {r[0]: r for r in read(own)}
         first, second = table(danbooru), table(gelbooru)
         self.renamed = differences(first, second)
@@ -83,10 +84,14 @@ class Tags:
         self.names = {self.renamed.get(name, name): tuple(row[3].split()) for name, row in chinese.items() if len(row) > 3}
         self.rows = sorted((r for r in rows.values() if (r[1] != META or r[0] in self.names) and not NEVER.search(r[0])), key=lambda r: -r[2])
         self.translated = [(r, tuple(map(plain, self.names[r[0]]))) for r in self.rows if r[0] in self.names]
+        adult = {self.renamed.get(name, name) for name in adult}
         self.words: dict[str, tuple] = {}
+        self.parts: dict[str, tuple] = {}       # the names that may be cut out of a sentence: an adult one would turn up in "three people walk" or "light falls on her face"
         for row, names in self.translated:
             for name in names:
                 self.words.setdefault(name, row)
+                if row[0] not in adult or name in CLEAR:
+                    self.parts.setdefault(name, row)
         self.find = lru_cache(maxsize=2000)(self._find)
 
     def _english(self, q: str, sentence: int = 0) -> list[tuple]:
@@ -143,9 +148,9 @@ class Tags:
         # A description: cut into the words that are known, longest first.
         pieces, at = [], 0
         while at < len(q):
-            size = next((n for n in range(min(12, len(q) - at), 0, -1) if q[at:at + n] in self.words), 0)
+            size = next((n for n in range(min(12, len(q) - at), 0, -1) if q[at:at + n] in self.parts), 0)
             if size:
-                pieces.append(self.words[q[at:at + size]])
+                pieces.append(self.parts[q[at:at + size]])
             at += size or 1
         pieces = [r for r in dict.fromkeys(pieces) if r not in rows]
         if len(pieces) > 1 and not rows:
