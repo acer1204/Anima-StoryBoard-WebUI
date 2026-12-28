@@ -21,9 +21,12 @@ export async function learn(words) {
 }
 const plain = text => text.replaceAll('\\(', '(').replaceAll('\\)', ')');
 
-export function promptBox(side, { label = '想畫什麼', placeholder = '', changed = () => {} } = {}) {
+export function promptBox(side, { label = '想畫什麼', placeholder = '', changed: tell = () => {}, clear = false } = {}) {
   const root = h('div', { class: 'prompt-box' });
   const back = h('button', { type: 'button', class: 'link', onclick: undo }, icon('again'), '復原');
+  const empty = clear && h('button', { type: 'button', class: 'link', title: `清除全部的「${label}」`, onclick: () => write('') }, '清除');
+  const mark = () => { if (empty) empty.hidden = !S[side].trim(); };
+  const changed = () => { mark(); tell(); };
   const flow = h('div', { class: 'flow', role: 'group', 'aria-label': label, onclick: e => { if (e.target === flow) entry.focus(); } });
   const entry = h('textarea', { class: 'entry', data: { tags: '' }, rows: 1, 'aria-label': `${label}：加入新的詞`, oninput: typing, onblur: commit, onkeydown: e => {
     if (e.key === 'Enter' && !e.isComposing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); commit(); }
@@ -52,7 +55,7 @@ export function promptBox(side, { label = '想畫什麼', placeholder = '', chan
     draw();
     changed();
   }
-  const settle = () => { editing?.(true, false); commit(); };
+  const settle = () => { if (document.activeElement === area) area.blur(); editing?.(true, false); commit(); };
 
   // ---- a new word at the end; it counts from the first letter on, so nothing is missing when 生成 is pressed
   function typing(e) {
@@ -114,6 +117,7 @@ export function promptBox(side, { label = '想畫什麼', placeholder = '', chan
   function draw() {
     root.classList.toggle('as-text', asText());
     back.disabled = last()?.[1] !== S[side];
+    mark();
     if (asText()) { if (document.activeElement !== area) area.value = S[side]; return; }
     const text = S[side];
     const list = parts(text);
@@ -148,7 +152,7 @@ export function promptBox(side, { label = '想畫什麼', placeholder = '', chan
     draw();
   } }, name)));
   drawWays();
-  root.append(h('div', { class: 'row' }, h('span', { class: 'title grow' }, label), back, ways), flow, area);
+  root.append(h('div', { class: 'row' }, h('span', { class: 'title grow' }, label), back, empty, ways), flow, area);
   draw();
   return { el: root, draw, write };
 }

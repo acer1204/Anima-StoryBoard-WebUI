@@ -1,6 +1,6 @@
 // The main page: only what is changed for almost every picture.
 import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
-import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, useModel, usedSet } from './state.js';
+import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, clearLoras, useModel, usedSet } from './state.js';
 import { chooser, passButtons, picture } from './lora.js';
 import { promptBox } from './chips.js';
 import { show, keep, imageUrl, thumbUrl } from './gallery.js';
@@ -49,6 +49,13 @@ function loraRow(row) {
       S.lora_type !== 'Basic' && [slider('V×', row.vs ?? 1, [0, 2, .05], v => { row.vs = v; save(); }), slider('A×', row.as ?? 1, [0, 2, .05], v => { row.as = v; save(); })]));
   }
   return el;
+}
+
+function emptyLoras() {
+  const count = S.loras.length;
+  const undo = clearLoras();
+  emit('redraw');
+  toast(`已拿掉 ${count} 個 LoRA`, { label: '復原', run: () => { undo(); emit('redraw'); } });
 }
 
 async function takeFile(file) {
@@ -164,13 +171,13 @@ export function page(cleanup) {
   panel.append(
     h('div', { class: 'scroll' },
       h('button', { type: 'button', class: 'pick', onclick: chooseModel }, h('small', {}, '模型'), h('span', {}, m?.label || S.model), icon('down')),
-      promptBox('prompt', { placeholder: '打中文或英文，會列出標籤給你選。例如打「微笑」或「smi」' }).el,
+      promptBox('prompt', { clear: true, placeholder: '打中文或英文，會列出標籤給你選。例如打「微笑」或「smi」' }).el,
       h('div', { class: 'row tools' },
         h('button', { type: 'button', class: 'chip', onclick: () => { location.hash = '#words'; } }, '選詞'),
         picked() > 0 && h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: '這張設定來自舊圖，會接在你寫的後面。點一下拿掉', onclick: dropRandom }, `舊圖的隨機詞 ${picked()} 項`, icon('close')),
         h('button', { type: 'button', class: 'chip', onclick: preview }, '看實際送出的字')),
       h('details', { open: !!S.negative, class: 'plain' }, h('summary', {}, '不要的內容'), h('textarea', { data: { tags: '' }, rows: 2, value: S.negative, 'aria-label': '不要的內容', placeholder: '例如：blurry, text, watermark', oninput: e => set({ negative: e.target.value }) })),
-      h('div', { class: 'block' }, h('div', { class: 'row' }, h('span', { class: 'title grow' }, 'LoRA'), h('button', { type: 'button', class: 'chip', title: '整組帶入 LoRA 和提示詞', 'aria-pressed': String(!!usedSet()), onclick: () => chooser(fn => on('redraw', fn), 'menu') }, D.sets.find(s => s.id === usedSet()?.id)?.name || '我的選單'), h('button', { type: 'button', class: 'chip', onclick: () => chooser(fn => on('redraw', fn), 'files') }, icon('plus'), '加入')), S.loras.map(loraRow)),
+      h('div', { class: 'block' }, h('div', { class: 'row' }, h('span', { class: 'title grow' }, 'LoRA'), S.loras.length > 0 && h('button', { type: 'button', class: 'link', title: '拿掉這裡全部的 LoRA，檔案不會刪除', onclick: emptyLoras }, '清除'), h('button', { type: 'button', class: 'chip', title: '整組帶入 LoRA 和提示詞', 'aria-pressed': String(!!usedSet()), onclick: () => chooser(fn => on('redraw', fn), 'menu') }, D.sets.find(s => s.id === usedSet()?.id)?.name || '我的選單'), h('button', { type: 'button', class: 'chip', onclick: () => chooser(fn => on('redraw', fn), 'files') }, icon('plus'), '加入')), S.loras.map(loraRow)),
       h('div', { class: 'block' }, h('span', { class: 'title' }, '比例'), shapes()),
       h('div', { class: 'block' }, h('span', { class: 'title' }, '品質'), h('div', { class: 'segments' }, QUALITY.map(x => h('button', { type: 'button', title: x.hint, 'aria-pressed': String(q === x.id), onclick: () => { const { pass1, ...rest } = x.set; set(rest); emit('redraw'); } }, x.name)), q === 'custom' && h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => { location.hash = '#settings'; } }, '自訂')),
         h('small', {}, QUALITY.find(x => x.id === q)?.hint || '用「設定」裡自己選的步驟'), sizeText),

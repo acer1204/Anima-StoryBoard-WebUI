@@ -180,6 +180,19 @@ export function useSet(set) {
   save();
   return { missing, undo: () => { apply(before, true); noteSet(last); emit('redraw'); } };
 }
+// Takes out every LoRA; gives back what puts them in again, next to any added since.
+export function clearLoras() {
+  const old = S.loras;
+  const used = usedSet();
+  S.loras = [];
+  noteSet(null);
+  save();
+  return () => {
+    S.loras = [...old, ...S.loras.filter(r => !old.some(o => o.lora === r.lora))];
+    if (used && !usedSet()) noteSet(used);
+    save();
+  };
+}
 export const dropLora = name => { S.loras = S.loras.filter(r => r.lora !== name); save(); };
 export const fromFile = l => ({ lora: l.name, name: l.title, weight: 1, trigger: l.words[0] || '', passes: [true, true, true] });
 
