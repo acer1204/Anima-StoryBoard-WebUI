@@ -182,6 +182,9 @@ class Checks(unittest.TestCase):
         self.assertEqual((start["model"], start["steps"], start["cfg"], start["loras"][0]["lora"], start["loras"][0]["weight"], start["seed_mode"]),
                          (here["model"][1], 30, 5.0, "b/BAS5.safetensors", 0.6, "random"))
         self.assertEqual(settings.defaults({**here, "lora": ["other"]})[1]["loras"], [])
+        self.assertEqual((start["upmodel"], start["rtx"], author["upmodel"], author["rtx"]), (True, False, False, True))
+        start = settings.defaults({**here, "upmodel_name": ["other.pth"]})[1]      # without that file RTX does it
+        self.assertEqual((start["upmodel"], start["rtx"]), (False, True))
         author, start = settings.defaults({**here, "model": here["model"][:1]})
         self.assertEqual(author, start)
         self.assertEqual(settings.defaults({})[1], {**graph.DEFAULTS, **graph.START})

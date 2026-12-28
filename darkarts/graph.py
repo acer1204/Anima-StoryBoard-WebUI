@@ -45,6 +45,7 @@ START: dict[str, Any] = {
                 "bad anatomy, artist name, artist logo, extra limbs, extra digit, extra legs, extra arms, 3D, realistic",
     "loras": [{"lora": "Anima\\anime\\BAS5.safetensors", "name": "BAS5", "on": True, "weight": 0.6, "trigger": "", "use_trigger": True,
                "passes": [True, True, True]}],
+    "upmodel": True, "rtx": False,      # the picture model keeps thin lines cleaner than RTX
 }
 
 OFF = {

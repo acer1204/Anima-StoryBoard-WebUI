@@ -4,6 +4,7 @@ export const D = { options: {}, models: [], loras: [], menu: { groups: [], items
 export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
 
 const KEY = 'darkarts.settings';
+const SHARP = 'darkarts.sharp';      // the way of enlarging was changed once to the one of v1.09.02
 const STARTED = 'darkarts.start';      // this browser has been given the page's own defaults once
 const listeners = new Map();
 export const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); };
@@ -69,7 +70,18 @@ export async function load(first) {
   dirty = false;
   let given = true;
   try { given = !!localStorage.getItem(STARTED); localStorage.setItem(STARTED, '1'); } catch { /* private window */ }
-  if (!fresh && !given) return takeLook();
+  const back = !fresh && !given ? takeLook() : undefined;
+  sharpen(fresh);
+  return back;
+}
+// Settings from before v1.09.02 enlarge with RTX, as that was the start value. They get the new one once; later choices stay.
+function sharpen(fresh) {
+  try { if (localStorage.getItem(SHARP)) return; } catch { return; }
+  if (!D.start.upmodel) return;      // ComfyUI may only be away for now
+  try { localStorage.setItem(SHARP, '1'); } catch { return; }
+  if (fresh || !S.rtx || S.upmodel || S.rtx_scale !== 2) return;
+  Object.assign(S, enlarge(), { rtx_denoise: false, rtx_deblur: false });
+  save();
 }
 const tags = text => text.split(',').map(t => t.trim()).filter(Boolean);
 const missingTags = (text, wanted) => { const have = new Set(tags(text).map(t => t.toLowerCase())); return tags(wanted).filter(t => !have.has(t.toLowerCase())); };
@@ -120,11 +132,14 @@ export function finalSize(s = S) {
   return base && base.map(v => Math.round(v * factor));
 }
 
+// How a picture is made bigger at the end: with the picture model, or with RTX where that file is missing.
+const RTX = { rtx: true, rtx_denoise: false, rtx_deblur: false };
+const enlarge = () => D.start?.upmodel ? { upmodel: true, rtx: false } : { upmodel: false, ...RTX };
 export const QUALITY = [
   { id: 'draft', name: '草稿', hint: '最快，先看構圖', set: { pass1: true, pass2: false, pass3: false, upmodel: false, rtx: false } },
-  { id: 'normal', name: '標準', hint: '作者的預設', set: { pass1: true, pass2: true, pass3: false, upmodel: false, rtx: true } },
-  { id: 'fine', name: '精細', hint: '多精修一次', set: { pass1: true, pass2: true, pass3: true, upmodel: false, rtx: true } },
-  { id: 'huge', name: '超大', hint: '精細再放大 2 倍', set: { pass1: true, pass2: true, pass3: true, upmodel: true, rtx: true } },
+  { id: 'normal', name: '標準', hint: '平常用這個', get set() { return { pass1: true, pass2: true, pass3: false, ...enlarge() }; } },
+  { id: 'fine', name: '精細', hint: '多精修一次', get set() { return { pass1: true, pass2: true, pass3: true, ...enlarge() }; } },
+  { id: 'huge', name: '超大', hint: '精細再放大 2 倍', set: { pass1: true, pass2: true, pass3: true, upmodel: true, ...RTX } },
 ];
 export const quality = () => QUALITY.find(q => Object.entries(q.set).every(([k, v]) => k === 'pass1' || S[k] === v))?.id || 'custom';
 

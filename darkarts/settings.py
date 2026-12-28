@@ -52,6 +52,8 @@ def defaults(options: dict[str, list[str]]) -> tuple[dict[str, Any], dict[str, A
     start["model"] = installed(START["model"], options.get("model", []))
     if not start["model"]:      # its steps and words belong to that model
         return author, copy.deepcopy(author)
+    if not installed(start["upmodel_name"], options.get("upmodel_name", [])):
+        start.update(upmodel=author["upmodel"], rtx=author["rtx"])
     start["loras"] = [{**r, "lora": name} for r in start["loras"] if (name := installed(r["lora"], options.get("lora", [])))]
     return author, start
 

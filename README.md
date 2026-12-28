@@ -15,7 +15,7 @@
 
 | 項目 | 說明 |
 |---|---|
-| Windows、NVIDIA RTX 顯示卡 | 工作流的 RTX 放大需要 |
+| Windows、NVIDIA RTX 顯示卡 | 選用 RTX 放大時需要 |
 | Python 3.11 以上 | 安裝時勾選「Add python.exe to PATH」 |
 | 新版 ComfyUI | 先確認它能正常啟動 |
 | [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | 必要。開發時用 0.4.35 |
@@ -29,7 +29,7 @@
 | Anima 模型 | `models/diffusion_models/anima` | 預設用 [Screen-chanTV Merge](https://civitai.com/models/2087823)；工作流作者的是 [DaSiWa Anima](https://civitai.com/models/2627349) |
 | `qwen_3_06b_base.safetensors` | `models/text_encoders/anima` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
 | `qwen_image_vae.safetensors` | `models/vae` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
-| `2x-AnimeSharpV4_RCAN.safetensors` | `models/upscale_models` | [Kim2091/2x-AnimeSharpV4](https://huggingface.co/Kim2091/2x-AnimeSharpV4) |
+| `2x-AnimeSharpV4_RCAN.safetensors`（預設的放大方式，沒有就用 RTX） | `models/upscale_models` | [Kim2091/2x-AnimeSharpV4](https://huggingface.co/Kim2091/2x-AnimeSharpV4) |
 | BAS5（選用，預設的動畫風 LoRA） | `models/loras/Anima` | [Better Anime Screencap](https://civitai.com/models/2724509) |
 
 資料夾可以不同，程式會用檔名找。清單只列出 Anima 的檔案：看 LoRA Manager 的標示；沒有標示時，看資料夾或檔名有沒有「anima」，所以請放進名稱有 anima 的資料夾。
