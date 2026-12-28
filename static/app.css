@@ -148,6 +148,7 @@ progress::-webkit-progress-bar{background:var(--raise)}progress::-webkit-progres
 
 .settings{columns:2 420px;column-gap:18px;width:100%;max-width:1240px;margin:0 auto}
 .group{break-inside:avoid;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}.group>h2+.muted{margin-top:-8px}
+.link-state{display:flex;align-items:center;gap:8px;font-size:14px}.link-state::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--red)}.link-state.good::before{background:#7fb36a}.link-answer{overflow-wrap:anywhere;font-size:14px}.group .row input[type=text]{flex:1;min-width:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>*{min-width:0}
 .grid{--tall:230px;display:flex;flex-wrap:wrap;gap:10px}.grid[data-size=small]{--tall:140px}.grid[data-size=large]{--tall:360px}.bar .segments{flex:none}
 .grid button{padding:0;flex:none;height:var(--tall);min-width:44px;max-width:100%;overflow:hidden;scroll-margin-top:10px}.grid img{width:100%;height:100%;object-fit:contain}.grid p{width:100%}

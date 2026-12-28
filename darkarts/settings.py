@@ -35,9 +35,9 @@ def text(value: Any, limit: int = 20000) -> str:
     return str(value or "")[:limit]
 
 
-def installed(name: str, offered: list[str]) -> str | None:
-    """The same file may be in another folder. Nothing is known while ComfyUI is away, so the name is kept then."""
-    if not offered or name in offered:
+def installed(name: str, offered: list[str] | None) -> str | None:
+    """The same file may be in another folder. None: nothing is known while ComfyUI is away, so the name is kept then."""
+    if offered is None or name in offered:
         return name
     tail = re.split(r"[\\/]", name)[-1].lower()
     return next((o for o in offered if re.split(r"[\\/]", o)[-1].lower() == tail), None)
@@ -47,14 +47,14 @@ def defaults(options: dict[str, list[str]]) -> tuple[dict[str, Any], dict[str, A
     """The author's values, and what the page starts with."""
     author = copy.deepcopy(DEFAULTS)
     for key in FILES:
-        author[key] = installed(author[key], options.get(key, [])) or author[key]
+        author[key] = installed(author[key], options.get(key)) or author[key]
     start = {**copy.deepcopy(author), **copy.deepcopy(START)}
-    start["model"] = installed(START["model"], options.get("model", []))
+    start["model"] = installed(START["model"], options.get("model"))
     if not start["model"]:      # its steps and words belong to that model
         return author, copy.deepcopy(author)
-    if not installed(start["upmodel_name"], options.get("upmodel_name", [])):
+    if not installed(start["upmodel_name"], options.get("upmodel_name")):
         start.update(upmodel=author["upmodel"], rtx=author["rtx"])
-    start["loras"] = [{**r, "lora": name} for r in start["loras"] if (name := installed(r["lora"], options.get("lora", [])))]
+    start["loras"] = [{**r, "lora": name} for r in start["loras"] if (name := installed(r["lora"], options.get("lora")))]
     return author, start
 
 
@@ -90,8 +90,10 @@ def clean(raw: Any, options: dict[str, list[str]]) -> dict[str, Any]:
             value = text(value)
         s[key] = value
     for key in FILES:
-        s[key] = installed(s[key], options.get(key, [])) or s[key]
+        s[key] = installed(s[key], options.get(key)) or s[key]
     for key, name in NAMES.items():
+        if key == "upmodel_name" and not s["upmodel"]:      # not used, so it may be missing
+            continue
         if s[key] not in options.get(key, []):
             raise Bad(f"找不到{name}「{s[key] or '（空白）'}」。請到「設定」重新選一個。")
     size = s["image_size"]

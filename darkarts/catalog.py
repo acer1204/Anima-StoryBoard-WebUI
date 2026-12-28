@@ -5,6 +5,8 @@ import asyncio
 import re
 from typing import Any
 
+from .comfy import ComfyError
+
 LISTS = {
     "clip": ("CLIPLoader", "clip_name"), "clip_type": ("CLIPLoader", "type"), "vae": ("VAELoader", "vae_name"),
     "model": ("UNETLoader", "unet_name"), "sampler": ("KSamplerSelect", "sampler_name"),
@@ -14,7 +16,8 @@ LISTS = {
     "lora_type": ("DaSiWa_LTX2LoraLoader", "model_type"), "format": ("DaSiWa_MetadataImageSaver", "file_format"),
     "lora": ("LoraLoader", "lora_name"),
 }
-NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes"}
+NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes",
+          "ModelPatchTorchSettings": "ComfyUI-KJNodes"}
 
 
 def is_anima(name: str, base: str = "") -> bool:
@@ -64,6 +67,8 @@ class Catalog:
             answers = await asyncio.gather(*(self.comfy.get(f"/object_info/{n}") for n in nodes))
             info: dict[str, Any] = {}
             for answer in answers:
+                if not isinstance(answer or {}, dict):
+                    raise ComfyError("設定的位址有回應，但不是 ComfyUI。請到「設定」頁檢查「ComfyUI 連線」。")
                 info.update(answer or {})
             options = {key: choices(info, *where) for key, where in LISTS.items()}
             self.missing = sorted({pack for node, pack in NEEDED.items() if node not in info})

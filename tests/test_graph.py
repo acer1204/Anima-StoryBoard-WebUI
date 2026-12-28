@@ -185,6 +185,12 @@ class Checks(unittest.TestCase):
         self.assertEqual((start["upmodel"], start["rtx"], author["upmodel"], author["rtx"]), (True, False, False, True))
         start = settings.defaults({**here, "upmodel_name": ["other.pth"]})[1]      # without that file RTX does it
         self.assertEqual((start["upmodel"], start["rtx"]), (False, True))
+        for some in ([], ["other.pth"]):       # nothing or something else installed: still ready to use
+            offered = {**self.OPTIONS, "model": here["model"], "upmodel_name": some, "lora": []}
+            s = settings.clean(settings.defaults(offered)[1], offered)
+            self.assertEqual((s["upmodel"], s["rtx"], s["loras"], s["steps"]), (False, True, [], 30))
+            with self.assertRaises(settings.Bad):
+                settings.clean({**s, "upmodel": True}, offered)
         author, start = settings.defaults({**here, "model": here["model"][:1]})
         self.assertEqual(author, start)
         self.assertEqual(settings.defaults({})[1], {**graph.DEFAULTS, **graph.START})
@@ -444,6 +450,126 @@ class Checks(unittest.TestCase):
             app.comfy = comfy
             with mock.patch("asyncio.sleep", mock.AsyncMock()):
                 self.assertEqual((asyncio.run(app.stuck()), comfy.asked), (stuck, asked))
+
+    def test_address(self):
+        from darkarts.comfy import address
+        for text, want in (("127.0.0.1:8188", "http://127.0.0.1:8188"), (" http://127.0.0.1:8188/ ", "http://127.0.0.1:8188"),
+                           ("http://127.0.0.1:8188/#abc", "http://127.0.0.1:8188"), ("http://0.0.0.0:8188", "http://127.0.0.1:8188"),
+                           ("127.0.0.1：8188", "http://127.0.0.1:8188"), ("https://Box.local/comfy/", "https://box.local/comfy"), ("[::1]:8188", "http://[::1]:8188")):
+            self.assertEqual(address(text), want)
+        for text in ("", None, "ftp://a", "http://", "a:b", "a:99999", "http://me:secret@a", "a b", "file:///c:/x", "http://a\\b", "這裡:8188"):
+            with self.assertRaises(ValueError, msg=text):
+                address(text)
+
+    def test_connection(self):
+        """Two ComfyUIs that are only pretended: which of them the page talks to can be changed while it runs."""
+        import aiohttp
+        from aiohttp import web
+        from darkarts.app import App
+
+        def pretended(name, packs=True, comfy=True):
+            async def stats(_):
+                return web.json_response({"system": {"comfyui_version": name}, "devices": [{"name": "cuda:0 Card : native"}]} if comfy else {"hello": 1})
+            async def info(request):
+                node = request.match_info["node"]
+                return web.json_response({node: {"input": {"required": {"unet_name": [[f"anima\\{name}.safetensors"]]}}}} if packs or node not in catalog.NEEDED else {})
+            async def socket(request):
+                ws = web.WebSocketResponse()
+                await ws.prepare(request)
+                async for _ in ws:
+                    pass
+                return ws
+            app = web.Application()
+            app.add_routes([web.get("/system_stats", stats), web.get("/object_info/{node}", info), web.get("/ws", socket)])
+            return app
+
+        async def run(folder):
+            runners = []
+            async def serve(app):
+                runners.append(web.AppRunner(app, shutdown_timeout=1))
+                await runners[-1].setup()
+                site = web.TCPSite(runners[-1], "127.0.0.1", 0)
+                await site.start()
+                return f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+            async def until(check):
+                for _ in range(100):
+                    if check():
+                        return
+                    await asyncio.sleep(.05)
+                self.fail("did not happen")
+            one, two, bare, other = [await serve(a) for a in (pretended("one"), pretended("two"), pretended("bare", packs=False), pretended("no", comfy=False))]
+            file = folder / "config.json"
+            file.write_text(json.dumps({"allowed_hosts": ["my.example"], "comfy_url": ""}), encoding="utf-8")
+            app = App({"comfy_url": "", "allowed_hosts": ["my.example"]}, folder / "data", file)
+            page = await serve(app.web())
+            async with aiohttp.ClientSession() as web_page:
+                async def ask(path, body, **headers):
+                    async with web_page.post(page + path, json=body, headers=headers) as r:
+                        return r.status, await r.json()
+                async def first(**headers):
+                    async with web_page.get(page + "/api/init", headers=headers) as r:
+                        return await r.json()
+                start = await first()
+                self.assertEqual(start["connection"], {"set": False, "own": True, "url": ""})
+                self.assertIn("還沒設定", start["problem"])
+                self.assertEqual((await ask("/api/generate", {"settings": {}}))[0], 502)
+                # a test changes nothing
+                for url, ok, word in ((one, True, "ComfyUI one，Card"), (bare, True, "ComfyUI-KJNodes"), (other, False, "不是 ComfyUI"), ("http://127.0.0.1:1", False, "連不到")):
+                    status, answer = await ask("/api/connection/test", {"url": url})
+                    self.assertEqual((status, answer["ok"]), (200, ok))
+                    self.assertIn(word, answer["text"])
+                self.assertEqual(app.comfy.url, "")
+                self.assertEqual((await ask("/api/connection", {"url": "a b"}))[0], 400)
+                # saved: used at once and written down, everything else in the file stays
+                self.assertTrue((await ask("/api/connection", {"url": one + "/"}))[1]["saved"])
+                await until(lambda: app.comfy.online and app.catalog.models)
+                self.assertEqual(app.catalog.options["model"], ["anima\\one.safetensors"])
+                self.assertEqual(json.loads(file.read_text(encoding="utf-8")), {"allowed_hosts": ["my.example"], "comfy_url": one})
+                # one that does not answer is only saved after asking
+                status, answer = await ask("/api/connection", {"url": other})
+                self.assertEqual((answer["saved"], app.comfy.url), (False, one))
+                # not while a picture is being made
+                app.store.add({"id": "x", "created": 1, "settings": base(), "status": "queued", "kept": False, "positive": "", "negative": ""})
+                app.live["x"] = app.fresh(app.store.get("x") | {"settings": base()})
+                self.assertEqual((await ask("/api/connection", {"url": two}))[0], 400)
+                self.assertEqual(app.comfy.url, one)
+                app.live.clear()
+                # through a proxy, or by another name: neither change nor see it, and only the saved one can be tested
+                for headers in ({"X-Forwarded-For": "1.2.3.4"}, {"X-Forwarded-Proto": "https"}, {"Host": "my.example"}, {"Origin": "https://my.example"}):
+                    status, answer = await ask("/api/connection", {"url": two, "anyway": True}, **headers)
+                    self.assertEqual((status, app.comfy.url), (400, one), headers)
+                    self.assertIn("ComfyUI one", (await ask("/api/connection/test", {"url": two}, **headers))[1]["text"])
+                    self.assertEqual((await first(**headers))["connection"], {"set": True, "own": False, "url": ""})
+                self.assertTrue((await ask("/api/connection", {"url": two}))[1]["saved"])
+                await until(lambda: app.comfy.online and app.catalog.models)
+                self.assertEqual(app.catalog.options["model"], ["anima\\two.safetensors"])
+                # not while a picture is on its way there either
+                app.sending = 1
+                self.assertEqual((await ask("/api/connection", {"url": one}))[0], 400)
+                app.sending = 0
+                # an address where every path is some web page: the page still opens, so that it can be corrected
+                async def anything(_):
+                    return web.Response(text="<html>", content_type="text/html")
+                page_only = web.Application()
+                page_only.router.add_get("/{x:.*}", anything)
+                self.assertTrue((await ask("/api/connection", {"url": await serve(page_only), "anyway": True}))[1]["saved"])
+                self.assertIn("不是 ComfyUI", (await first())["problem"])
+                # the other one is gone while it was drawing: the picture waits until a ComfyUI says how it ended
+                self.assertTrue((await ask("/api/connection", {"url": "http://127.0.0.1:1", "anyway": True}))[1]["saved"])
+                self.assertEqual((app.comfy.online, app.catalog.models), (False, []))
+                app.live["x"] = app.fresh(app.store.get("x") | {"settings": base()})
+                self.assertTrue((await ask("/api/connection", {"url": one}))[1]["saved"])
+                self.assertEqual((list(app.live), app.store.get("x")["status"]), (["x"], "queued"))
+                await until(lambda: app.comfy.online)
+                file.write_text("{broken", encoding="utf-8")
+                self.assertEqual((await ask("/api/connection", {"url": two}))[0], 400)
+                self.assertEqual((app.comfy.url, file.read_text(encoding="utf-8")), (one, "{broken"))
+            for runner in reversed(runners):
+                await runner.cleanup()
+            app.store.db.close()
+
+        with tempfile.TemporaryDirectory() as folder:
+            asyncio.run(run(Path(folder)))
 
     def test_presets(self):
         p = settings.change_presets([], {"name": "a", "settings": {"x": 1}})

@@ -6,6 +6,7 @@ import collections
 import hashlib
 import io
 import json
+import os
 import re
 import secrets
 import time
@@ -19,13 +20,14 @@ from aiohttp import WSMsgType, web
 from PIL import Image, ImageOps
 
 from . import ROOT, VERSION, builder, graph, picker, reader, settings, sorter
-from .catalog import Catalog
-from .comfy import Comfy, ComfyError
+from .catalog import NEEDED, Catalog
+from .comfy import NO_ADDRESS, Comfy, ComfyError, address
 from .settings import Bad
 from .store import Store
 
 HERE = Path(__file__).parent
 LOCAL = {"127.0.0.1", "localhost", "::1"}
+PROXIED = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Forwarded", "Via")
 MAX_UPLOAD = 100 << 20
 SMALL = (1536, 512)
 TOO_BIG = "顯示卡記憶體不夠。把解析度調小，或關掉「再次精修」和「模型放大」再試。"
@@ -68,20 +70,23 @@ class Client:
 
 
 class App:
-    def __init__(self, config: dict[str, Any], data: Path):
+    def __init__(self, config: dict[str, Any], data: Path, file: Path | None = None):
         self.config = config
+        self.file = file        # config.json, where a new ComfyUI address is written
         self.store = Store(data)
         self.tags, shelves = picker.load(HERE, ROOT / "tagdata")
         self.shelves = json.dumps(shelves, ensure_ascii=False)
         self.sorter = sorter.Sorter(shelves, self.tags, (HERE / "hidden.txt").read_text(encoding="utf-8").split())
-        self.comfy = Comfy(config["comfy_url"], self.on_event)
+        self.comfy = Comfy(config["comfy_url"] or "", self.on_event)
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()
         self.cancels = 0
+        self.sending = 0        # pictures that are on their way to ComfyUI right now
         self.keeping = asyncio.Lock()
+        self.moving = asyncio.Lock()
         self.live: dict[str, dict[str, Any]] = {}   # job id -> progress shown on the page
         self.current = ""
-        self.blank = ""
+        self.blank: dict[str, str] = {}     # ComfyUI address -> name of the empty picture there
         self.tasks: list[asyncio.Task] = []
         self.finishing: set[str] = set()
 
@@ -315,6 +320,13 @@ class App:
 
     async def generate(self, request: web.Request) -> web.Response:
         body = await request.json()
+        self.sending += 1       # until they are listed, the address must not change
+        try:
+            return await self.order(body)
+        finally:
+            self.sending -= 1
+
+    async def order(self, body: dict[str, Any]) -> web.Response:
         await self.catalog.load()
         if self.catalog.missing:
             raise Bad("ComfyUI 缺少節點包：" + "、".join(self.catalog.missing))
@@ -369,11 +381,12 @@ class App:
 
     async def empty(self) -> str:
         """The workflow always loads some picture, even when none is used."""
-        if not self.blank:
+        url = self.comfy.url
+        if url not in self.blank:
             data = io.BytesIO()
             Image.new("RGB", (64, 64)).save(data, "PNG")
-            self.blank = self.input_name(await self.comfy.upload(data.getvalue(), "blank.png", "image/png"))
-        return self.blank
+            self.blank[url] = self.input_name(await self.comfy.upload(data.getvalue(), "blank.png", "image/png"))
+        return self.blank[url]
 
     async def cancel(self, request: web.Request) -> web.Response:
         body = await request.json()
@@ -403,17 +416,19 @@ class App:
         return running
 
     # ---------------------------------------------------------------- data for the page
-    async def init(self, _: web.Request) -> web.Response:
+    async def init(self, request: web.Request) -> web.Response:
         problem = ""
         try:
             await self.catalog.load()
         except ComfyError as error:
             problem = str(error)
+        except Exception:       # whatever answers there: the page must open, or the address could not be corrected
+            problem = "讀不懂 ComfyUI 的回應。請到「設定」頁檢查「ComfyUI 連線」。"
         if self.catalog.missing:
             problem = "ComfyUI 缺少節點包：" + "、".join(self.catalog.missing)
         author, start = settings.defaults(self.catalog.options)
         return web.json_response({
-            "version": VERSION, "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
+            "version": VERSION, "connection": self.connection(self.own(request)), "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
             "models": self.catalog.models, "loras": self.catalog.loras,
             "menu": self.store.read("menu", {"groups": [], "items": []}), "sets": self.store.read("sets", []), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
@@ -583,8 +598,11 @@ class App:
                 with suppress(Exception):       # made before v1.09.00: a wide picture was only 512 wide and would look blurred
                     with Image.open(path) as im:
                         old = im.width == 512 < image["width"] and im.height < min(512, image["height"])
+                    data = (await self.bytes_of(job_id, index, image))[0] if old else b""
+                    if old:         # another ComfyUI may have another picture under the same name
+                        with Image.open(io.BytesIO(data)) as im:
+                            old = sorted(im.size) == sorted((image["width"], image["height"]))
                     if old:
-                        data, _ = await self.bytes_of(job_id, index, image)
                         width, height = await asyncio.to_thread(self.small, data, path)
                         if (width, height) != (image["width"], image["height"]):       # a photo that was stored lying on its side
                             images = self.store.get(job_id)["images"]
@@ -654,6 +672,92 @@ class App:
                         left += 1
         await self.tell("cleared", removed=removed, hidden=hidden)
         return web.json_response({"removed": len(removed), "hidden": len(hidden), "left": left})
+
+    # ---------------------------------------------------------------- which ComfyUI
+    @staticmethod
+    def own(request: web.Request) -> bool:
+        """Does somebody sit at this computer? Through a proxy or from another device it could be anybody:
+        they must not make this program call other addresses, or send the prompts somewhere else."""
+        def here(host: str | None) -> bool:
+            return (host or "").lower().removeprefix("::ffff:") in LOCAL
+        origin = request.headers.get("Origin")
+        return here(request.remote) and here(urlsplit("//" + request.host).hostname) and (not origin or here(urlsplit(origin).hostname)) \
+            and not any(name in request.headers for name in PROXIED)
+
+    def connection(self, own: bool) -> dict[str, Any]:
+        return {"set": bool(self.comfy.url), "own": own, "url": self.comfy.url if own else ""}
+
+    async def look(self, url: str) -> dict[str, Any]:
+        """What answers at this address, in one sentence."""
+        try:
+            data = await self.comfy.probe(url)
+            nodes = await asyncio.gather(*(self.comfy.get(f"/object_info/{n}", 10, url) for n in NEEDED))
+        except ComfyError as error:
+            return {"ok": False, "text": str(error)}
+        missing = sorted({pack for (node, pack), answer in zip(NEEDED.items(), nodes) if node not in (answer or {})})
+        cards = data.get("devices") or [{}]
+        card = re.sub(r"^\w+:\d+ | : \w+$", "", str(cards[0].get("name", "")))
+        text = "連得到：" + "，".join(t for t in (f"ComfyUI {data['system'].get('comfyui_version', '')}".strip(), card) if t)
+        if missing:
+            return {"ok": True, "missing": True, "text": f"{text}。但缺少節點包，還不能生成：{'、'.join(missing)}"}
+        return {"ok": True, "text": f"{text}。需要的節點包都有。"}
+
+    async def test_connection(self, request: web.Request) -> web.Response:
+        url = self.comfy.url
+        if self.own(request):
+            url = self.typed((await request.json()).get("url"))
+        elif not url:
+            raise Bad(NO_ADDRESS)
+        return web.json_response(await self.look(url))
+
+    @staticmethod
+    def typed(text: Any) -> str:
+        try:
+            return address(text)
+        except ValueError:
+            raise Bad("這個位址看不懂。請照這個樣子填：http://127.0.0.1:8188") from None
+
+    async def save_connection(self, request: web.Request) -> web.Response:
+        if not self.own(request):
+            raise Bad("ComfyUI 的位址只能在執行 Anima StoryBoard 的那台電腦上改。")
+        body = await request.json()
+        url = self.typed(body.get("url"))
+        async with self.moving:
+            answer = await self.look(url)
+            if not answer["ok"] and not body.get("anyway"):
+                return web.json_response({**answer, "saved": False})
+            if url != self.comfy.url:
+                if self.sending or (self.live and self.comfy.online):
+                    raise Bad("還有圖在生成。等它畫完，或按「停止」之後再換。")
+                self.write_address(url)     # nothing else runs between the check, this and the change
+                await self.move(url)
+        return web.json_response({**answer, "saved": True, "connection": self.connection(True)})
+
+    def write_address(self, url: str) -> None:
+        """Only this one value of config.json is changed."""
+        try:
+            config = json.loads(self.file.read_text(encoding="utf-8-sig")) if self.file.exists() else {}
+            if not isinstance(config, dict):
+                raise ValueError
+        except ValueError:
+            raise Bad("沒有保存：config.json 的格式壞了，請先修好或刪掉它。") from None
+        temp = self.file.with_suffix(".tmp")
+        try:
+            temp.write_text(json.dumps({**config, "comfy_url": url}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(temp, self.file)
+        except OSError:
+            raise Bad("沒有保存：config.json 不能寫入，可能被別的程式開著。") from None
+
+    async def move(self, url: str) -> None:
+        """Open pictures stay: it may be the same ComfyUI under another address. watch() ends those it does not know."""
+        self.comfy.url = url
+        self.catalog = Catalog(self.comfy)      # nothing of the other ComfyUI's lists stays
+        self.tasks[0].cancel()
+        await asyncio.gather(self.tasks[0], return_exceptions=True)
+        self.comfy.online = False
+        await self.tell("online", online=False)
+        await self.tell("reload")
+        self.tasks[0] = asyncio.create_task(self.comfy.listen())
 
     # ---------------------------------------------------------------- web plumbing
     async def socket(self, request: web.Request) -> web.WebSocketResponse:
@@ -775,7 +879,7 @@ class App:
         app.add_routes([
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
             web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest), web.get("/api/picker", self.picker),
-            web.post("/api/sort", self.sort), 
+            web.post("/api/sort", self.sort), web.post("/api/connection", self.save_connection), web.post("/api/connection/test", self.test_connection),
             web.get("/api/references", self.references), web.post("/api/references", self.add_reference), web.put("/api/references", self.change_reference),
             web.post("/api/references/remove", self.remove_reference), web.get(r"/api/reference/{id:[0-9a-f]{32}}", self.reference_image),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),

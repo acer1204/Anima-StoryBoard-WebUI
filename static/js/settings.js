@@ -1,7 +1,7 @@
 // Things that are set once and rarely touched.
 import { wanted, want } from './complete.js';
 import { h, toast, fail, ask, askText, slider, select, toggle } from './ui.js';
-import { S, D, api, set, apply, emit, model, startWords } from './state.js';
+import { S, D, live, api, set, apply, emit, on, model, startWords } from './state.js';
 import { chooseModel } from './generate.js';
 import { refreshButton } from './lora.js';
 
@@ -19,14 +19,71 @@ function presets() {
     h('button', { type: 'button', onclick: async () => { const name = await askText('存成常用設定', '名稱'); if (name && (!D.presets.some(p => p.name === name) || await ask('覆蓋設定', `已經有「${name}」了，要用現在的設定蓋掉嗎？`, '覆蓋'))) put({ do: 'save', name, settings: S }); } }, '存下現在的設定'));
 }
 
-export function page() {
+let typed = null;       // an address that is not saved yet, and the last answer: both survive a redraw
+let answer = null;
+function connection(cleanup) {
+  const c = D.connection;
+  if (!c) return null;
+  const state = h('p', { class: 'link-state' });
+  const result = h('p', { class: 'link-answer', role: 'status' });
+  const show = () => {
+    if (answer && live.online !== answer.online && live.online === !!answer.bad) answer = null;     // the state has changed since and says the opposite
+    state.classList.toggle('good', live.online);
+    state.textContent = live.online ? '已連上' : c.set ? '沒有連上' : '還沒設定位址';
+    result.hidden = !answer;
+    result.className = 'link-answer' + (answer?.bad ? ' warn' : '');
+    result.textContent = answer?.text || '';
+  };
+  cleanup(on('jobs', show));
+  const buttons = [];
+  let field = null;
+  const say = (text, bad = false) => { answer = { text, bad, online: live.online }; };
+  const work = async (button, run) => {
+    const lock = yes => { buttons.forEach(b => { b.disabled = yes; }); if (field) field.readOnly = yes; };      // the answer belongs to the address that was sent
+    lock(true);
+    say('連線中…'); show();
+    try { await run(); } catch (error) { say(error.message, true); }
+    lock(false);
+    emit('jobs');       // the page may have been drawn again meanwhile
+  };
+  const note = r => say(r.text, !r.ok || r.missing);
+  const test = h('button', { type: 'submit' }, '測試');
+  buttons.push(test);
+  const testing = body => e => { e.preventDefault(); work(test, async () => note(await api('/api/connection/test', { method: 'POST', body: body() }))); };
+  if (!c.own) {
+    show();
+    return card('ComfyUI 連線', '', state, h('form', { class: 'row', onsubmit: testing(() => ({})) }, test), result,
+      h('p', { class: 'muted' }, '位址只能在執行 Anima StoryBoard 的那台電腦上改（用 127.0.0.1 或 localhost 打開這一頁）。這樣外面的人不能把它連到別的地方。'));
+  }
+  field = h('input', { type: 'text', inputmode: 'url', spellcheck: false, autocomplete: 'off', placeholder: 'http://127.0.0.1:8188', 'aria-label': 'ComfyUI 位址', value: typed ?? c.url,
+    oninput: e => { typed = e.target.value; answer = null; show(); } });
+  const keep = async (url, anyway) => {
+    const r = await api('/api/connection', { method: 'POST', body: { url, anyway } });
+    if (!r.saved) {
+      note(r); show();
+      if (await ask('還是要保存嗎？', `${r.text}保存的話，等那個 ComfyUI 啟動後會自動連上。`, '還是保存')) return keep(url, true);
+      return;
+    }
+    typed = null;
+    D.connection = r.connection;
+    if (r.ok) note({ ...r, text: `已保存。${r.text}` }); else say('已保存。ComfyUI 啟動後會自動連上。');
+    emit('redraw');
+  };
+  const save = h('button', { type: 'button', onclick: () => work(save, () => keep(field.value, false)) }, '保存');
+  buttons.push(save);
+  show();
+  return card('ComfyUI 連線', '', state, h('form', { class: 'row', onsubmit: testing(() => ({ url: field.value })) }, field, test, save), result,
+    h('p', { class: 'muted' }, '填 ComfyUI 啟動後顯示的位址。圖庫的原圖由 ComfyUI 保管：換成另一台時，舊圖只看得到預覽，換回來就恢復。'));
+}
+
+export function page(cleanup) {
   const o = D.options;
   const noted = D.notes[S.model];
   const remember = async values => {
     try { D.notes = await api('/api/model-notes', { method: 'PUT', body: { model: S.model, values } }); toast(values ? '記住了，下次選這個模型會自動套用' : '已忘記'); emit('redraw'); } catch (error) { fail(error); }
   };
   return h('div', { class: 'sheet' }, h('div', { class: 'settings' },
-    presets(),
+    connection(cleanup), presets(),
     card('畫圖', '',
       slider('步數', S.steps, [1, 80, 1], v => set({ steps: Math.round(v) }), '越多越細，也越慢'),
       slider('CFG', S.cfg, [0, 12, .1], v => set({ cfg: v }), '多聽提示詞的話。太高顏色會過重'),

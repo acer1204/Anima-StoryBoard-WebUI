@@ -82,7 +82,7 @@ function connect() {
     status();
     emit('jobs');
   };
-  ws.onclose = () => { dead = true; live.online = false; status(); $('status').textContent = '程式沒有連上'; setTimeout(connect, 3000); };
+  ws.onclose = () => { dead = true; live.online = false; status(); $('status').textContent = '程式沒有連上'; emit('jobs'); setTimeout(connect, 3000); };
 }
 
 window.addEventListener('hashchange', draw);

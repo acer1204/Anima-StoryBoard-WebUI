@@ -71,7 +71,11 @@ export async function load(first) {
   const data = await api('/api/init');
   const { jobs, recent, online, ...lists } = data;
   Object.assign(D, lists);
-  if (!first) { find(); return; }      // later on, jobs and pictures come over the websocket only: this answer may be older
+  if (!first) {      // later on, jobs and pictures come over the websocket only: this answer may be older
+    late();
+    find();
+    return;
+  }
   live.online = online;
   live.jobs = new Map(jobs.map(j => [j.id, j]));
   live.recent = recent;
@@ -81,11 +85,38 @@ export async function load(first) {
   const fresh = !Object.keys(old).length;
   apply(fresh ? D.start : old, true);
   dirty = false;
+  if (fresh && !D.models.length) blind(D.start);
+  late();
   let given = true;
   try { given = !!localStorage.getItem(STARTED); localStorage.setItem(STARTED, '1'); } catch { /* private window */ }
   const back = !fresh && !given ? takeLook() : undefined;
   sharpen(fresh);
   return back;
+}
+// The first visit may be before ComfyUI can say what is installed. The start values are noted then, also for the next visit,
+// and are checked as soon as the lists are there. What the user has changed or taken out meanwhile stays as it is.
+const BLIND = 'darkarts.unchecked';
+let noted = null;
+function blind(value) {
+  if (value !== undefined) { noted = value && structuredClone(value); try { value ? localStorage.setItem(BLIND, JSON.stringify(value)) : localStorage.removeItem(BLIND); } catch { /* private window */ } }
+  if (!noted) try { noted = JSON.parse(localStorage.getItem(BLIND)); } catch { /* private window */ }
+  return noted;
+}
+const OF_MODEL = ['clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler'];
+function late() {
+  const old = D.models.length ? blind() : null;
+  if (!old) return;
+  const begun = dirty || Object.keys(stored()).length > 0;
+  const same = (key, a = S[key], b = old[key]) => typeof a === 'string' && ['model', 'clip', 'vae', 'upmodel_name'].includes(key) ? tail(a) === tail(b) : JSON.stringify(a) === JSON.stringify(b);
+  const names = rows => rows.map(r => [tail(r.lora), r.weight]);
+  const known = r => D.loras.some(l => tail(l.name) === tail(r.lora));
+  const model = same('model');
+  const changes = Object.fromEntries(Object.keys(D.start).filter(k => k !== 'loras' && k !== 'model' && k in old && same(k) && (model || !OF_MODEL.includes(k))).map(k => [k, D.start[k]]));
+  if (model) changes.model = D.start.model;
+  changes.loras = same('loras', names(S.loras), names(old.loras)) ? D.start.loras : S.loras.filter(r => known(r) || !old.loras.some(o => tail(o.lora) === tail(r.lora)));
+  Object.assign(S, structuredClone(changes));
+  blind(null);
+  if (begun) save();
 }
 // Settings from before v1.09.02 enlarge with RTX, as that was the start value. They get the new one once; later choices stay.
 function sharpen(fresh) {
