@@ -27,6 +27,7 @@ from .store import Store
 HERE = Path(__file__).parent
 LOCAL = {"127.0.0.1", "localhost", "::1"}
 MAX_UPLOAD = 100 << 20
+SMALL = (1536, 512)
 UNSAVED = 100   # so many pictures that were not saved stay available
 
 
@@ -236,11 +237,20 @@ class App:
         return kept
 
     def shrink(self, data: bytes, job_id: str, index: int) -> tuple[int, int]:
+        return self.small(data, self.store.folder / "thumbs" / f"{job_id}_{index}.webp")
+
+    @staticmethod
+    def small(data: bytes, path: Path) -> tuple[int, int]:
+        """All small pictures are equally high: that is how the gallery shows them."""
         with Image.open(io.BytesIO(data)) as im:
+            with suppress(Exception):       # damaged notes about the camera are no reason to refuse a picture
+                im = ImageOps.exif_transpose(im)
             size = im.size
             im = im.convert("RGB")
-            im.thumbnail((512, 512))
-            im.save(self.store.folder / "thumbs" / f"{job_id}_{index}.webp", "WEBP", quality=82)
+            im.thumbnail(SMALL)
+            temp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+            im.save(temp, "WEBP", quality=82)
+            temp.replace(path)
         return size
 
     async def watch(self) -> None:
@@ -526,11 +536,10 @@ class App:
         place = await self.comfy.upload(data, f"{wanted}.{info['ending']}", info["kind"], "image/imported", "output")
         async with self.keeping:
             if not self.store.get(job_id):
+                width, height = await asyncio.to_thread(self.shrink, data, job_id, 0)       # first: a row without pictures could not be repaired
                 self.store.add({"id": job_id, "created": int(time.time() * 1000), "status": "done", "settings": info["settings"],
                                 "positive": info["positive"], "negative": info["negative"], "kept": True, "origin": info["found"]})
-                image = {**place, "role": "final", "width": info["width"], "height": info["height"]}
-                self.store.update(job_id, images=[image])
-                await asyncio.to_thread(self.shrink, data, job_id, 0)
+                self.store.update(job_id, images=[{**place, "role": "final", "width": width, "height": height}])
         job = self.job(self.store.get(job_id))
         await self.tell("changed", job=job)
         return web.json_response({"job": job, "found": info["found"], "known": False})
@@ -548,9 +557,20 @@ class App:
         return web.Response(body=data, content_type=kind, headers=headers)
 
     async def thumb(self, request: web.Request) -> web.StreamResponse:
-        job_id, index, _ = self.find(request)
+        job_id, index, image = self.find(request)
         path = self.store.folder / "thumbs" / f"{job_id}_{index}.webp"
         if path.is_file():
+            if image.get("width", 0) > image.get("height", 0) > 0:
+                with suppress(Exception):       # made before v1.09.00: a wide picture was only 512 wide and would look blurred
+                    with Image.open(path) as im:
+                        old = im.width == 512 < image["width"] and im.height < min(512, image["height"])
+                    if old:
+                        data, _ = await self.bytes_of(job_id, index, image)
+                        width, height = await asyncio.to_thread(self.small, data, path)
+                        if (width, height) != (image["width"], image["height"]):       # a photo that was stored lying on its side
+                            images = self.store.get(job_id)["images"]
+                            images[index].update(width=width, height=height)
+                            self.store.update(job_id, images=images)
             return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
         return await self.image(request)
 
@@ -611,14 +631,53 @@ class App:
             raise ValueError
         return web.json_response({"rows": self.sorter.sort(w[:2000] for w in words[:1000]), "order": self.sorter.order})
 
-    async def look(self, request: web.Request) -> web.Response:
-        """The words inside a picture file. The picture is only read, nothing of it is kept."""
+    # ---------------------------------------------------------------- the page 參考
+    async def references(self, request: web.Request) -> web.Response:
+        return web.json_response(self.store.refs(int(request.query.get("before") or 2**62), 40, request.query.get("q", "")))
+
+    async def add_reference(self, request: web.Request) -> web.Response:
+        """Keeps somebody else's picture together with the words inside its file. The same file is kept once, with the words the user gave it."""
         data = await request.read()
         try:
             info = await asyncio.to_thread(reader.read, data)
         except Exception:
             raise Bad("這個檔案不是可以讀的 PNG、WebP 或 JPG 圖片。") from None
-        return web.json_response({"prompt": info["positive"]})
+        ref_id = hashlib.sha256(data).hexdigest()[:32]
+        folder = self.store.folder / "references"
+        async with self.keeping:
+            old = self.store.ref(ref_id)
+            if old:
+                self.store.touch_ref(ref_id, int(time.time() * 1000))       # to the front, where the user looks for it
+            else:
+                file = f"{ref_id}.{info['ending']}"
+                size = await asyncio.to_thread(self.small, data, folder / f"{ref_id}_small.webp")
+                await asyncio.to_thread((folder / file).write_bytes, data)
+                self.store.add_ref({"id": ref_id, "created": int(time.time() * 1000), "name": Path(request.query.get("name", "")).name[:200],
+                                    "prompt": info["positive"], "own": int(bool(info["positive"].strip())), "file": file, "width": size[0], "height": size[1]})
+        return web.json_response({**self.store.ref(ref_id), "known": bool(old)})
+
+    async def change_reference(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        if not self.store.describe_ref(str(body["id"]), settings.text(body["prompt"])):
+            raise Bad("沒有存到：這張參考圖已經刪掉了。")
+        return web.json_response({"ok": True})
+
+    async def remove_reference(self, request: web.Request) -> web.Response:
+        async with self.keeping:
+            try:
+                self.store.remove_ref(str((await request.json())["id"]))
+            except PermissionError:     # Windows, while another program reads the file
+                raise Bad("這張圖正在被讀取，請稍後再刪一次。") from None
+        return web.json_response({"ok": True})
+
+    async def reference_image(self, request: web.Request) -> web.StreamResponse:
+        ref = self.store.ref(request.match_info["id"])
+        path = self.store.folder / "references" / (f"{ref['id']}_small.webp" if "small" in request.query else ref["file"]) if ref else None
+        if not path or not path.is_file():
+            raise web.HTTPNotFound()
+        kind = {".png": "image/png", ".jpg": "image/jpeg"}.get(path.suffix, "image/webp")
+        # Read at once: a file that is still being sent cannot be deleted on Windows.
+        return web.Response(body=await asyncio.to_thread(path.read_bytes), content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     async def picker(self, _: web.Request) -> web.Response:
         response = web.json_response(text=self.shelves)
@@ -664,7 +723,9 @@ class App:
         app.add_routes([
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
             web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest), web.get("/api/picker", self.picker),
-            web.post("/api/sort", self.sort), web.post("/api/look", self.look),
+            web.post("/api/sort", self.sort), 
+            web.get("/api/references", self.references), web.post("/api/references", self.add_reference), web.put("/api/references", self.change_reference),
+            web.post("/api/references/remove", self.remove_reference), web.get(r"/api/reference/{id:[0-9a-f]{32}}", self.reference_image),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
             web.post("/api/menu", self.save_menu), web.post("/api/sets", self.save_sets), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),

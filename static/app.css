@@ -148,8 +148,8 @@ progress::-webkit-progress-bar{background:var(--raise)}progress::-webkit-progres
 .settings{columns:2 420px;column-gap:18px;width:100%;max-width:1240px;margin:0 auto}
 .group{break-inside:avoid;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}.group>h2+.muted{margin-top:-8px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>*{min-width:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
-.grid button{padding:0;aspect-ratio:3/4;overflow:hidden}.grid img{width:100%;height:100%;object-fit:cover}.grid p{grid-column:1/-1}
+.grid{--tall:230px;display:flex;flex-wrap:wrap;gap:10px}.grid[data-size=small]{--tall:140px}.grid[data-size=large]{--tall:360px}.bar .segments{flex:none}
+.grid button{padding:0;flex:none;height:var(--tall);min-width:44px;max-width:100%;overflow:hidden;scroll-margin-top:10px}.grid img{width:100%;height:100%;object-fit:contain}.grid p{width:100%}
 
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);padding:0;width:min(540px,94vw);max-height:90vh}
 dialog.wide{width:min(1180px,95vw)}dialog::backdrop{background:#0b0a09bb}
@@ -171,7 +171,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:14px;margi
 .part .x{padding:0 7px 0 5px;color:var(--dim);flex:none;align-self:stretch}.part .x .icon{width:12px;height:12px}.part .x:hover{color:var(--red)}
 textarea.entry{flex:1 1 110px;width:auto;min-width:110px;min-height:30px;border-color:transparent;background:none;padding:3px 6px;resize:none;field-sizing:content;font-size:14px;outline-offset:-1px}
 textarea.part-edit{flex:0 1 auto;border-color:var(--gold);background:var(--panel);max-width:100%}
-.reference .builder-left{overflow-y:auto;gap:12px}.reference .shelf .row{gap:2px}.reference .shelf .link{font-size:13px}.reference{grid-template-columns:260px minmax(0,1fr) 330px}
+.reference .builder-left{overflow:hidden auto;gap:12px}.reference .builder-left .segments{flex:none}.reference .builder-left .segments button{padding:6px 4px}.reference .builder-left .row{gap:0;margin-top:4px}.reference .builder-left .link{font-size:13px}.reference .shelf .row{gap:2px}.reference .shelf .link{font-size:13px}.reference{grid-template-columns:260px minmax(0,1fr) 330px}
 .shown{padding:0;width:100%;overflow:hidden;background:var(--bg)}.shown img{width:100%;max-height:44vh;object-fit:contain;display:block}
 
 @media(max-width:1100px){.reference{grid-template-columns:200px minmax(0,1fr) 270px}.builder{grid-template-columns:170px minmax(0,1fr) 270px;gap:14px}.generate{grid-template-columns:370px minmax(0,1fr)}}
@@ -181,6 +181,7 @@ textarea.part-edit{flex:0 1 auto;border-color:var(--gold);background:var(--panel
   .panel{border:0}.scroll{overflow:visible}.foot{position:sticky;bottom:0;background:var(--panel);z-index:3}
   .stage{order:-1;padding:12px}.big{min-height:180px}.big img{max-height:62vh}.view{height:auto}
   .part button{min-height:36px}.part .x{padding:0 10px}.reference .builder-left{overflow:visible}
+  .grid{--tall:170px}.grid[data-size=small]{--tall:105px}.grid[data-size=large]{--tall:250px}
   .cats{flex-direction:row;overflow-x:auto}.cats button{flex:none;gap:6px}.subjects,.result{overflow:visible}
   .info>span.grow{flex-basis:100%}.settings{columns:1}.viewer{display:flex;flex-direction:column}.cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.bar input[type=search]{width:100%}
   input,select,textarea{font-size:16px}

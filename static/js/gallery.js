@@ -3,7 +3,7 @@ import { h, fill, icon, dialog, ask, toast, fail } from './ui.js';
 import { S, api, apply, live, emit, on } from './state.js';
 
 export const imageUrl = (job, index) => `/api/image/${job.id}/${index}`;
-export const thumbUrl = (job, index) => `/api/thumb/${job.id}/${index}`;
+export const thumbUrl = (job, index) => `/api/thumb/${job.id}/${index}?2`;      // 2: since v1.09.00 they are equally high, not older ones from the browser's store
 const ROLE = { final: '成品', pass1: '畫圖', pass2: '精修', pass3: '再次精修' };
 const label = name => name.split(/[\\/]/).at(-1).replace(/\.\w+$/, '');
 
@@ -80,43 +80,68 @@ export function show(job) {
       } }, job.kept ? '從圖庫移除' : '丟掉這張'))), { wide: true });
 }
 
-let unsaved = false;
-export function page(cleanup) {
-  const grid = h('div', { class: 'grid' });
+// ---- a wall of pictures: all equally high, as wide as each picture is
+const SIZE = 'darkarts.size';
+const SIZES = { small: '小', medium: '中', large: '大' };
+let size = (() => { try { return SIZES[localStorage.getItem(SIZE)] ? localStorage.getItem(SIZE) : 'medium'; } catch { return 'medium'; } })();
+
+export const tile = ({ id, label, src, width, height, open }) => h('button', { type: 'button', data: { id }, title: label, 'aria-label': label || '圖片', style: width && height ? `aspect-ratio:${width}/${height}` : 'width:auto', onclick: open }, h('img', { src, alt: '', loading: 'lazy' }));
+
+export function wall({ url, make, empty, ready = () => {} }) {        // ready: what must be finished before the list is read
+  const grid = h('div', { class: 'grid', data: { size } });
   let search = '', last = null, busy = false, turn = 0;
   const more = h('button', { type: 'button', hidden: true, onclick: () => load() }, '載入更多');
-  const tile = j => h('button', { type: 'button', data: { id: j.id }, 'aria-label': j.positive.slice(0, 80) || '圖片', onclick: () => show(j) }, h('img', { src: thumbUrl(j, Math.max(0, j.images.findIndex(i => i.role === 'final'))), alt: '', loading: 'lazy' }));
-  const find = id => grid.querySelector(`[data-id="${id}"]`);
   async function load(fresh) {
     if (busy && !fresh) return;
     busy = true;
     const mine = ++turn;
     try {
-      const rows = await api(`/api/history?unsaved=${unsaved ? 1 : 0}&q=${encodeURIComponent(search)}&before=${fresh || !last ? '' : last}`);
+      await ready();
+      const rows = await api(`${url}q=${encodeURIComponent(search)}&before=${fresh || !last ? '' : last}`);
       if (mine !== turn) return;
       if (fresh) fill(grid);
-      grid.append(...rows.map(tile));
-      last = rows.at(-1)?.created || last;
+      grid.append(...rows.map(make));
+      last = rows.at(-1)?.created || (fresh ? null : last);
       more.hidden = rows.length < 40;
-      if (!grid.children.length) grid.append(h('p', { class: 'muted' }, search ? '找不到。' : unsaved ? '沒有未保存的圖。' : '圖庫還是空的。生成後按「存到圖庫」，或把圖片拖進來匯入。'));
+      if (!grid.children.length) grid.append(h('p', { class: 'muted' }, search ? '找不到。' : empty));
     } catch (error) { fail(error); } finally { if (mine === turn) busy = false; }
   }
   let timer;
+  const find = h('input', { type: 'search', placeholder: '搜尋提示詞', 'aria-label': '搜尋提示詞', oninput: () => { clearTimeout(timer); timer = setTimeout(() => { search = find.value.trim(); load(true); }, 250); } });
+  const sizes = h('div', { class: 'segments', role: 'group', 'aria-label': '預覽圖大小' }, Object.entries(SIZES).map(([id, name]) => h('button', { type: 'button', title: `預覽圖：${name}`, 'aria-pressed': String(size === id), onclick: e => {
+    const seen = [...grid.querySelectorAll('button')].find(b => b.getBoundingClientRect().bottom > 80);      // the picture at the top stays in sight
+    const before = seen?.getBoundingClientRect().top;
+    grid.dataset.size = size = id;
+    try { localStorage.setItem(SIZE, id); } catch { /* private window */ }
+    for (const b of sizes.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+    if (seen && before < 80) seen.scrollIntoView({ block: 'start' });
+  } }, name)));
   load(true);
+  return { grid, more, find, sizes, searched: () => search, at: id => grid.querySelector(`[data-id="${id}"]`) };
+}
+
+let unsaved = false;
+export function page(cleanup) {
+  const make = j => {
+    const index = Math.max(0, j.images.findIndex(i => i.role === 'final'));
+    const { width, height } = j.images[index] || {};
+    return tile({ id: j.id, label: j.positive.slice(0, 80), src: thumbUrl(j, index), width, height, open: () => show(j) });
+  };
+  const { grid, more, find, sizes, searched, at } = wall({ url: `/api/history?unsaved=${unsaved ? 1 : 0}&`, make, empty: unsaved ? '沒有未保存的圖。' : '圖庫還是空的。生成後按「存到圖庫」，或把圖片拖進來匯入。' });
   const arrive = job => {      // add the new one in front; scrolling and loaded pictures stay
-    if (job.kept === unsaved) { find(job.id)?.remove(); return; }
-    if (search && !job.positive.toLowerCase().includes(search.toLowerCase())) return;
+    if (job.kept === unsaved) { at(job.id)?.remove(); return; }
+    if (searched() && !job.positive.toLowerCase().includes(searched().toLowerCase())) return;
     if (!grid.querySelector('button')) fill(grid);
-    if (find(job.id)) find(job.id).replaceWith(tile(job)); else grid.prepend(tile(job));
+    if (at(job.id)) at(job.id).replaceWith(make(job)); else grid.prepend(make(job));
   };
   cleanup(on('done', arrive));
   cleanup(on('changed', arrive));
-  cleanup(on('removed', id => find(id)?.remove()));
+  cleanup(on('removed', id => at(id)?.remove()));
   const input = h('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', multiple: true, hidden: true, onchange: () => { bring([...input.files]); input.value = ''; } });
   const tab = (value, name) => h('button', { type: 'button', 'aria-pressed': String(unsaved === value), onclick: () => { unsaved = value; emit('redraw'); } }, name);
   const sheet = h('div', { class: 'sheet', data: { view: String(unsaved) }, ondragover: e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sheet.classList.add('over'); } }, ondragleave: e => { if (!sheet.contains(e.relatedTarget)) sheet.classList.remove('over'); },
     ondrop: e => { e.preventDefault(); sheet.classList.remove('over'); bring([...e.dataTransfer.files]); } },
-  h('div', { class: 'bar' }, h('div', { class: 'segments' }, tab(false, '圖庫'), tab(true, '未保存')), h('input', { type: 'search', placeholder: '搜尋提示詞', 'aria-label': '搜尋提示詞', oninput: e => { clearTimeout(timer); timer = setTimeout(() => { search = e.target.value.trim(); last = null; load(true); }, 250); } }), h('span', { class: 'grow' }), input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), '匯入圖片')),
+  h('div', { class: 'bar' }, h('div', { class: 'segments' }, tab(false, '圖庫'), tab(true, '未保存')), find, h('span', { class: 'grow' }), sizes, input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), '匯入圖片')),
   unsaved && h('p', { class: 'muted' }, '只留最近 100 張，喜歡的請存到圖庫。'), grid, more);
   return sheet;
 }

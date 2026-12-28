@@ -15,6 +15,7 @@ class Store:
         self.folder = folder
         (folder / "thumbs").mkdir(parents=True, exist_ok=True)
         (folder / "unsaved").mkdir(exist_ok=True)
+        (folder / "references").mkdir(exist_ok=True)
         self.lock = threading.Lock()
         self.db = sqlite3.connect(folder / "history.db", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -27,6 +28,8 @@ class Store:
             self.db.execute("ALTER TABLE jobs ADD COLUMN kept INTEGER DEFAULT 1")
             self.db.execute("ALTER TABLE jobs ADD COLUMN origin TEXT DEFAULT ''")
         self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON jobs(created DESC)")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS refs(
+            id TEXT PRIMARY KEY, created INTEGER, name TEXT, prompt TEXT, own INTEGER, file TEXT, width INTEGER, height INTEGER)""")
         self.db.commit()
 
     # ---- small files
@@ -82,11 +85,15 @@ class Store:
             rows = self.db.execute("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created").fetchall()
         return [self._row(r) for r in rows]
 
+    @staticmethod
+    def _like(search: str) -> str:
+        return "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
     def history(self, before: int, limit: int, search: str, kept: bool | None = None) -> list[dict[str, Any]]:
         with self.lock:
             rows = self.db.execute(
                 "SELECT * FROM jobs WHERE status='done' AND created<? AND (? IS NULL OR kept=?) AND positive LIKE ? ESCAPE '\\' ORDER BY created DESC LIMIT ?",
-                (before, kept, kept, "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", limit)).fetchall()
+                (before, kept, kept, self._like(search), limit)).fetchall()
         return [self._row(r) for r in rows]
 
     def remove(self, job_id: str) -> None:
@@ -105,3 +112,43 @@ class Store:
     def copy_of(self, job_id: str, index: int) -> Path | None:
         """Our own copy of a picture that is not in the gallery; ComfyUI empties its temp folder at every start."""
         return next(iter((self.folder / "unsaved").glob(f"{job_id}_{index}.*")), None)
+
+    # ---- pictures of the page 參考: other people's, kept apart from the gallery
+    def ref(self, ref_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            row = self.db.execute("SELECT * FROM refs WHERE id=?", (ref_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_ref(self, ref: dict[str, Any]) -> None:
+        with self.lock:
+            self.db.execute("INSERT INTO refs(id,created,name,prompt,own,file,width,height) VALUES(:id,:created,:name,:prompt,:own,:file,:width,:height)", ref)
+            self.db.commit()
+
+    def touch_ref(self, ref_id: str, now: int) -> None:
+        with self.lock:
+            self.db.execute("UPDATE refs SET created=? WHERE id=?", (now, ref_id))
+            self.db.commit()
+
+    def describe_ref(self, ref_id: str, prompt: str) -> bool:
+        """Only for a picture without words of its own (own=0): those of the file are never lost."""
+        with self.lock:
+            done = self.db.execute("UPDATE refs SET prompt=? WHERE id=? AND own=0", (prompt, ref_id)).rowcount
+            self.db.commit()
+        return bool(done)
+
+    def refs(self, before: int, limit: int, search: str) -> list[dict[str, Any]]:
+        words = self._like(search)
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM refs WHERE created<? AND (prompt LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\') ORDER BY created DESC LIMIT ?",
+                                   (before, words, words, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def remove_ref(self, ref_id: str) -> None:
+        ref = self.ref(ref_id)
+        if not ref:
+            return
+        for name in (ref["file"], f"{ref_id}_small.webp"):      # the row last: when a file is in use, the user can try again
+            (self.folder / "references" / name).unlink(missing_ok=True)
+        with self.lock:
+            self.db.execute("DELETE FROM refs WHERE id=?", (ref_id,))
+            self.db.commit()

@@ -348,6 +348,55 @@ class Checks(unittest.TestCase):
             with self.assertRaises(settings.Bad):
                 settings.change_sets(sets, {"do": "save", "item": bad}, "5")
 
+    def test_references(self):
+        import tempfile
+        from darkarts.store import Store
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder))
+            row = {"name": "a.png", "own": 0, "prompt": "", "file": "x.png", "width": 3, "height": 2}
+            store.add_ref({**row, "id": "a", "created": 1})
+            store.add_ref({**row, "id": "b", "created": 2, "own": 1, "prompt": "night_sky, 50% off", "name": "b.png"})
+            self.assertTrue(store.describe_ref("a", "red dress"))
+            self.assertFalse(store.describe_ref("b", "gone"))           # the words of the file stay
+            self.assertFalse(store.describe_ref("c", "nobody"))
+            ids = lambda q="", before=99: [r["id"] for r in store.refs(before, 40, q)]
+            self.assertEqual((ids(), ids(before=2), ids("RED"), ids("h_s"), ids("50%"), ids("%"), ids("a.png")), (["b", "a"], ["a"], ["a"], [], ["b"], ["b"], ["a"]))
+            store.touch_ref("a", 3)
+            self.assertEqual(ids(), ["a", "b"])
+            for name in ("x.png", "a_small.webp"):
+                (Path(folder) / "references" / name).write_bytes(b"x")
+            store.remove_ref("a")
+            store.remove_ref("a")
+            self.assertEqual((ids(), list((Path(folder) / "references").iterdir())), (["b"], []))
+            store.db.close()
+
+    def test_small_pictures(self):
+        import io
+        import tempfile
+        from PIL import Image, ImageOps
+        from darkarts.app import App
+        with tempfile.TemporaryDirectory() as folder:
+            for size, small in (((1600, 900), (910, 512)), ((900, 1600), (288, 512)), ((9000, 500), (1536, 85)), ((100, 50), (100, 50))):
+                data = io.BytesIO()
+                Image.new("RGB", size).save(data, "PNG")
+                self.assertEqual(App.small(data.getvalue(), Path(folder) / "a.webp"), size)
+                with Image.open(Path(folder) / "a.webp") as im:
+                    self.assertEqual(im.size, small)
+            data = io.BytesIO()
+            exif = Image.Exif()
+            exif[274] = 6           # a photo that is stored lying on its side
+            Image.new("RGB", (80, 40)).save(data, "JPEG", exif=exif)
+            self.assertEqual(App.small(data.getvalue(), Path(folder) / "a.webp"), (40, 80))
+            exif[305] = "abcdefgh"
+            data = io.BytesIO()
+            Image.new("RGB", (80, 40)).save(data, "JPEG", exif=exif)
+            broken = data.getvalue().replace(b"\x01\x31\x00\x02", b"\x01\x1a\x00\x02").replace(b"\x31\x01\x02\x00", b"\x1a\x01\x02\x00")     # text where a number belongs
+            self.assertNotEqual(broken, data.getvalue())
+            with Image.open(io.BytesIO(broken)) as im, self.assertRaises(Exception):
+                ImageOps.exif_transpose(im)
+            self.assertIn(App.small(broken, Path(folder) / "a.webp"), ((80, 40), (40, 80)))
+            self.assertEqual(len(list(Path(folder).iterdir())), 1)
+
     def test_presets(self):
         p = settings.change_presets([], {"name": "a", "settings": {"x": 1}})
         p = settings.change_presets(p, {"name": "b", "settings": {}})
