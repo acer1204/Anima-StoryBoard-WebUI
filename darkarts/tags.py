@@ -63,14 +63,22 @@ def differences(danbooru: dict[str, tuple], gelbooru: dict[str, tuple]) -> dict[
 
 
 class Tags:
-    """`own` holds the Chinese names (tag, kind, count, names); the other two are the lists of the two sites (tag, kind, count, other names)."""
+    """`pairs` corrects what the lists call the same (Danbooru name, Gelbooru name): the second is used in place of the first, or, with a + before it, is a word of its own.
+    `own` holds the Chinese names (tag, kind, count, names), `more` those of rarer tags; the other two are the lists of the two sites (tag, kind, count, other names)."""
 
-    def __init__(self, own: Path, danbooru: Path, gelbooru: Path, adult: Collection[str] = ()) -> None:
+    def __init__(self, own: Path, danbooru: Path, gelbooru: Path, adult: Collection[str] = (), pairs: Path | None = None, more: Path | None = None) -> None:
         chinese = {r[0]: r for r in read(own)}
         first, second = table(danbooru), table(gelbooru)
         self.renamed = differences(first, second)
+        apart = set()
+        for name, to in csv.reader(pairs.read_text(encoding="utf-8").splitlines()) if pairs else ():
+            if to.startswith("+"):
+                apart.add(to[1:])
+            elif to in second:
+                self.renamed[name] = to
         for name, row in chinese.items():
-            first.setdefault(name, (int(row[1]), int(row[2]), ()))
+            if name not in apart:
+                first.setdefault(name, (int(row[1]), int(row[2]), ()))
         known = {a for row in first.values() for a in row[2]}
         rows: dict[str, tuple] = {}         # name, kind, rank, other names, number of pictures, only on Gelbooru
         for name, (kind, count, other) in first.items():
@@ -78,10 +86,14 @@ class Tags:
             if to not in rows and not NEVER.search(name):
                 rows[to] = (to, kind, count, other if to == name else (name, *(o for o in other if o != to)), count, False)
         for name, (kind, count, other) in second.items():       # these come after everything Danbooru has
-            if count >= FEWEST and kind in (0, ARTIST, 3, 4) and name not in first and name not in rows and name not in known and not any(o in first for o in other):
+            if count >= FEWEST and kind in (0, ARTIST, 3, 4) and name not in first and name not in rows and (name in apart or name not in known and not any(o in first for o in other)):
                 rows[name] = (name, kind, count / 1e7, other[:8], count, True)
         self.total = len(rows)
-        self.names = {self.renamed.get(name, name): tuple(row[3].split()) for name, row in chinese.items() if len(row) > 3}
+        self.names: dict[str, tuple[str, ...]] = {}
+        for row in [*chinese.values(), *(read(more) if more else [])]:
+            if len(row) > 3:
+                self.names.setdefault(self.renamed.get(row[0], row[0]), tuple(row[3].split()))
+        chosen = {self.renamed.get(name, name) for name in chinese}         # the names from `more` are not cut out of sentences: too many of them are parts of other words
         self.rows = sorted((r for r in rows.values() if (r[1] != META or r[0] in self.names) and not NEVER.search(r[0])), key=lambda r: -r[2])
         self.translated = [(r, tuple(map(plain, self.names[r[0]]))) for r in self.rows if r[0] in self.names]
         adult = {self.renamed.get(name, name) for name in adult}
@@ -90,7 +102,7 @@ class Tags:
         for row, names in self.translated:
             for name in names:
                 self.words.setdefault(name, row)
-                if row[0] not in adult or name in CLEAR:
+                if row[0] in chosen and (row[0] not in adult or name in CLEAR):
                     self.parts.setdefault(name, row)
         self.other: dict[str, str] = {}         # another spelling: the name used here
         for row in self.rows:

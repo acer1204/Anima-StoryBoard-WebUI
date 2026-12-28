@@ -1,0 +1,434 @@
+光線與特效／光線
+cinematic lighting 電影感光線
+volumetric lighting 體積光
+studio lighting 攝影棚光
+natural lighting 自然光
+soft lighting 柔和光線
+diffused lighting 漫射光
+flat lighting 平光
+frontal lighting 正面光
+ambient lighting 環境光
+warm lighting 暖色光
+cold lighting 冷色光
+low key lighting 低調光
+dramatic lighting 戲劇性光線
+rim lighting 輪廓光
+golden rim light 金色輪廓光
+dappled light 斑駁光影
+reflected light 反射光
+underwater light 水下光
+firelight 火光
+torchlight 火把光
+colored lighting 彩色光
+red lighting 紅光
+blue lighting 藍光
+green lighting 綠光
+purple lighting 紫光
+rainbow light 彩虹光
+vibrant lighting 鮮豔光線
+ambient occlusion 環境遮蔽陰影
+光線與特效／特效
+fire aura 火焰氣場
+energy aura 能量氣場
+flame particles 火焰粒子
+embers around body 身邊飄著火星
+electric sparks 電火花
+lightning crackling 電光閃爍
+scattered leaves 散落的葉子
+floating bubbles 漂浮泡泡
+floating particles 漂浮粒子
+dark smoke 黑煙
+fog around feet 腳邊的霧
+glitch effect 故障效果
+digital artifacts 數位雜訊
+pixel distortion 像素扭曲
+floating debris 漂浮碎片
+levitating rocks 漂浮石塊
+scattered papers 散落的紙張
+clothes fluttering 衣服飄動
+鏡頭／角度
+dynamic angle 動感角度
+three-quarter view 四分之三側面
+bird's eye view 鳥瞰
+worm's eye view 貼地仰視
+鏡頭／遠近
+extreme close-up 極特寫
+bust shot 胸上景
+medium shot 中景
+knee shot 膝上景
+panoramic 全景寬幅
+鏡頭／構圖與鏡頭效果
+centered 置中構圖
+off-center 偏離中央
+rule of thirds 三分法構圖
+diagonal composition 對角線構圖
+tight framing 緊湊取景
+loose framing 寬鬆取景
+foreground focus 焦點在前景
+background focus 焦點在背景
+sharp focus 清晰對焦
+shallow depth of field 淺景深
+姿勢／全身
+action pose 動作姿勢
+twisting 扭轉身體
+姿勢／和別人互動
+leaning on shoulder 靠在肩上
+shoulder to shoulder 肩並肩
+standing together 站在一起
+dancing together 一起跳舞
+fighting together 並肩作戰
+facing each other 面對面
+looking at each other 互相看著
+looking away from each other 各自別過頭
+leaning against each other 互相靠著
+one behind the other 一前一後
+hand on shoulder 手搭肩
+pulling hand 拉著手
+hand holding while walking 牽手走路
+kneeling before another 跪在對方面前
+helping up 扶起對方
+caught in arms 接在懷裡
+眼睛／形狀與瞳孔
+narrow eyes 細長眼
+sharp eyes 銳利眼神
+droopy eyes 下垂眼
+big eyes 大眼睛
+almond eyes 杏眼
+golden pupils 金色瞳孔
+表情／心情
+gentle smile 溫柔的笑
+fierce 凶狠
+mischievous 調皮
+sorrowful 悲傷
+peaceful 平靜
+teasing smile 調侃的笑
+表情／臉與化妝
+heavy makeup 濃妝
+light makeup 淡妝
+dark makeup 暗色妝
+dark eyeshadow 深色眼影
+heavy eyeliner 粗眼線
+face gems 臉部貼鑽
+UV paint 螢光彩繪
+oval face 鵝蛋臉
+round face 圓臉
+sharp face 尖臉
+heart-shaped face 心形臉
+mature face 成熟臉
+strong jawline 剛硬下巴
+beautiful face 漂亮的臉
+頭髮／髮型
+french braid 法式辮
+fishtail braid 魚骨辮
+flowing hair 飄逸的頭髮
+hair curlers 髮捲
+頭髮／瀏海與鬢髮
+curtain bangs 八字瀏海
+v-shaped bangs V形瀏海
+頭髮／髮色
+light blue hair 淺藍髮
+dark blue hair 深藍髮
+light purple hair 淺紫髮
+light brown hair 淺棕髮
+platinum blonde hair 白金髮
+silver hair 銀髮
+pastel hair 粉彩髮色
+身體／體型與部位
+athletic 運動員體格
+average build 一般體型
+hourglass figure 沙漏身材
+pear-shaped 梨形身材
+large frame 骨架大
+small frame 骨架小
+slim 苗條
+tall 高挑
+toned abs 緊實腹肌
+身體／皮膚與記號
+fair skin 白皙皮膚
+light skin 淺色皮膚
+olive skin 橄欖色皮膚
+bronze skin 古銅色皮膚
+matte skin 霧面皮膚
+detailed skin 細緻皮膚
+bioluminescent skin 發光皮膚
+body glitter 身體亮粉
+身體／獸耳、角、尾巴、翅膀
+feathered arms 羽毛手臂
+membrane wings 膜翼
+flame wings 火焰翅膀
+iridescent wings 虹彩翅膀
+twisted horns 扭曲的角
+spade tail 惡魔尾巴
+bushy tail 蓬鬆尾巴
+scaled tail 鱗片尾巴
+上衣／上衣
+oversized t-shirt 寬大T恤
+graphic tee 圖案T恤
+off-shoulder top 露肩上衣
+button-up shirt 排扣襯衫
+silk blouse 絲質女襯衫
+crop top hoodie 短版帽T
+oversized hoodie 寬大帽T
+backless sweater 露背毛衣
+thin sweater 薄毛衣
+school sweater 學校毛衣
+mesh top 網紗上衣
+holographic top 鐳射上衣
+athletic top 運動上衣
+underbust corset 胸下束腰
+overbust corset 胸上束腰
+leather corset 皮革束腰
+上衣／外套與披風
+waterproof jacket 防水外套
+fitted jacket 合身外套
+wool coat 羊毛大衣
+school blazer 學校西裝外套
+school cardigan 學校針織外套
+fur stole 毛皮披肩
+上衣／領子、袖子與細節
+puff sleeves 泡泡袖
+leg-of-mutton sleeves 羊腿袖
+sheer sleeves 透膚袖
+ruffled collar 荷葉領
+lace overlay 蕾絲罩層
+ribbon lacing 緞帶綁繩
+lace-up back 背後綁帶
+elastic cuff 束口袖口
+zipper details 拉鍊裝飾
+reflective strips 反光條
+下身／裙子
+maxi skirt 及踝長裙
+a-line skirt A字裙
+full skirt 大圓裙
+cage skirt 籠形裙
+knee-length skirt 及膝裙
+skirt with tights 裙子配褲襪
+下身／褲子
+baggy jeans 寬鬆牛仔褲
+joggers 束口運動褲
+tapered pants 錐形褲
+flowy pants 飄逸長褲
+snow pants 滑雪褲
+athletic shorts 運動短褲
+compression shorts 緊身運動短褲
+整套服裝／洋裝與連身
+ballgown 舞會禮服
+corset dress 束腰洋裝
+medieval dress 中世紀洋裝
+victorian dress 維多利亞洋裝
+gothic dress 哥德洋裝
+casual dress 休閒洋裝
+silk dress 絲質洋裝
+velvet dress 天鵝絨洋裝
+wrap dress 裹身裙洋裝
+sheath dress 直筒洋裝
+midi dress 中長洋裝
+swing dress 搖擺裙洋裝
+1950s dress 50年代洋裝
+floor length dress 拖地洋裝
+empire waist dress 高腰洋裝
+bustle dress 裙撐洋裝
+整套服裝／制服與工作服
+pilot suit 駕駛服
+astronaut suit 太空衣
+utility jumpsuit 工作連身服
+tactical suit 戰術服
+frilly apron 荷葉邊圍裙
+floral apron 碎花圍裙
+整套服裝／和服與各國服裝
+draped sari 印度紗麗
+roman dress 羅馬長袍
+folk dress 民族服裝
+mandarin collar dress 立領洋裝
+整套服裝／盔甲與扮裝
+heavy armor 重型盔甲
+futuristic armor 未來感盔甲
+enchanted armor 魔法盔甲
+fur trim armor 毛邊盔甲
+powered suit 動力服
+full mech suit 全身機甲服
+witch outfit 女巫裝
+wizard robe 巫師長袍
+priestess outfit 女祭司裝
+ranger outfit 遊俠裝
+elven clothing 精靈服飾
+battle maid 戰鬥女僕
+fox shrine maiden 狐狸巫女
+整套服裝／睡衣與居家
+silk pajamas 絲質睡衣
+silk robe 絲質睡袍
+sleep shirt 睡衫
+整套服裝／風格與材質
+cyberpunk outfit 賽博龐克服裝
+tech suit 科技緊身服
+neon accents 霓虹點綴
+circuit pattern 電路紋路
+panel lines 分割線紋
+urban camo 都市迷彩
+dark clothing 深色衣服
+flowing clothes 飄逸的衣服
+tattered clothes 破爛的衣服
+messy clothes 凌亂的衣服
+holographic 鐳射材質
+velvet 天鵝絨
+ruffle 荷葉褶邊
+襪子與鞋子／襪子
+striped stockings 條紋長襪
+torn stockings 破洞長襪
+mesh stockings 網紗長襪
+襪子與鞋子／鞋子
+knee-high boots 及膝靴
+gogo boots 白色長靴（gogo）
+heavy boots 厚重靴子
+chunky shoes 厚底鞋
+oxford shoes 牛津鞋
+athletic shoes 運動鞋類
+indoor shoes 室內鞋
+tech sneakers 機能球鞋
+帽子與配件／帽子與頭飾
+wide brim hat 寬邊帽
+feathered hat 羽毛帽
+winter hat 冬帽
+flight helmet 飛行頭盔
+golden crown 金色皇冠
+leaf crown 葉子頭冠
+egyptian headdress 埃及頭飾
+帽子與配件／髮飾
+traditional hairpin 傳統髮簪
+帽子與配件／眼鏡與面具
+cyber visor 賽博面罩
+brass goggles 黃銅護目鏡
+reading glasses 老花眼鏡
+帽子與配件／手套與手部
+tactical gloves 戰術手套
+kandi bracelets 彩珠手鍊
+glow sticks 螢光棒
+帽子與配件／耳環、腰帶、包包等
+waist cincher 束腰帶
+decorative belt 裝飾腰帶
+sling bag 斜背胸包
+leg harness 腿部綁帶
+chain accessories 鍊條配件
+skull accessory 骷髏配件
+clockwork accessories 發條配件
+道具／武器
+dual pistols 雙手槍
+dual daggers 雙匕首
+longbow 長弓
+flintlock pistol 燧發手槍
+laser pistol 雷射手槍
+beam katana 光束武士刀
+quarterstaff 長棍
+javelin 標槍
+cane sword 杖劍
+wrist blade 腕刃
+bladed fans 刃扇
+tactical knife 戰術刀
+magical staff 魔杖（長）
+道具／物品
+spellbook 魔法書
+enchanted ring 魔法戒指
+brass gears 黃銅齒輪
+道具／車子與機械
+jet pack 噴射背包
+exposed wiring 外露線路
+cybernetic implant 義體植入
+wing unit 機翼組件
+場景／室內
+castle interior 城堡內部
+futuristic interior 未來感室內
+stained glass cathedral 彩繪玻璃大教堂
+gothic cathedral interior 哥德大教堂內部
+crystal throne room 水晶王座廳
+steampunk workshop 蒸汽龐克工坊
+abandoned hospital 廢棄醫院
+mirror hall 鏡廳
+greenhouse overgrown 長滿植物的溫室
+neon arcade 霓虹遊樂場
+場景／戶外與建築
+neon city 霓虹城市
+cyberpunk city 賽博龐克城市
+cyberpunk alley 賽博龐克小巷
+rainy street 下雨的街道
+neon tokyo streets 東京霓虹街道
+alleyway 小巷
+rooftop at night 夜晚屋頂
+rooftop garden 屋頂花園
+penthouse balcony 頂樓陽台
+clocktower 鐘樓
+japanese garden 日式庭園
+cherry blossom shrine at night 夜晚櫻花神社
+hot spring onsen 露天溫泉
+floating market 水上市集
+foggy pier 霧中碼頭
+snowy landscape 雪景
+frozen tundra 冰凍苔原
+enchanted forest 魔法森林
+dark forest 黑暗森林
+moonlit forest 月光森林
+mushroom forest 蘑菇森林
+crystal cave 水晶洞穴
+bioluminescent cave 發光洞穴
+ancient ruins 古代遺跡
+overgrown ruins 長滿植物的遺跡
+underwater temple ruins 水下神殿遺跡
+abandoned amusement park 廢棄遊樂園
+haunted mansion 鬼屋
+wizard tower 巫師塔
+dragon lair 龍的巢穴
+ice palace 冰宮
+celestial palace 天宮
+obsidian fortress 黑曜石要塞
+pirate cove 海盜灣
+airship deck 飛船甲板
+lava field 熔岩地
+burning battlefield 燃燒的戰場
+stormy ocean cliffs 暴風海崖
+demon realm 魔界
+場景／時間、天氣與季節
+blue hour 藍調時刻
+skyline at dawn 黎明天際線
+heavy rain 大雨
+light rain 小雨
+drizzle 毛毛雨
+snowfall 降雪
+light snow 小雪
+dense fog 濃霧
+morning fog 晨霧
+light mist 薄霧
+strong wind 強風
+gentle breeze 微風
+petal storm 花瓣飛舞
+dark storm clouds 暴風雨烏雲
+lightning in background 背景有閃電
+場景／簡單背景
+plain background 素色背景
+solid color background 單色背景
+neutral background 中性色背景
+cosmic nebula 宇宙星雲
+starfield 星空背景
+ethereal void 空靈虛空
+畫面風格／色調
+vibrant colors 鮮豔色彩
+rich colors 濃郁色彩
+bold colors 大膽色彩
+natural colors 自然色彩
+soft pastel colors 柔和粉彩
+autumn colors 秋天色調
+dark atmosphere 黑暗氛圍
+unsettling atmosphere 不安氛圍
+atmospheric 氛圍感
+dramatic 戲劇感
+畫面風格／畫法
+soft shading 柔和上色
+minimal shading 簡單上色
+bold outlines 粗輪廓線
+gritty lineart 粗獷線條
+vintage anime style 復古動畫風
+hand-drawn anime cel 手繪賽璐璐
+graphic novel style 圖像小說風
+storybook illustration 繪本插畫
+watercolor aesthetic 水彩質感
+cinematic digital painting 電影感數位繪畫
+retro cyberpunk 復古賽博龐克
+digital art 數位繪圖

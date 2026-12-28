@@ -55,7 +55,7 @@ export function page() {
 
   function chip(item, id, label = item.zh) {
     const now = inside(item);
-    return h('button', { type: 'button', class: 'chip word', id, 'aria-pressed': String(now.length > 0), title: item.also || '', onclick: () => press(item) }, h('span', {}, label), h('small', {}, english(now[0] || item.text)));
+    return h('button', { type: 'button', class: 'chip word', id, 'aria-pressed': String(now.length > 0), title: item.loose ? '一般的描述，不是標籤，效果比較不固定' : item.also || '', onclick: () => press(item) }, h('span', {}, label), h('small', {}, english(now[0] || item.text)));
   }
 
   function looks(item, id) {
@@ -87,6 +87,7 @@ export function page() {
 
   function results() {
     const q = squeeze(search);
+    const first = [];       // groups with exactly this word
     const out = [];
     let hidden = 0;
     for (const s of shelves) for (const g of s.groups) {
@@ -95,9 +96,12 @@ export function page() {
         if (x.find.includes(q)) items.push(x);
         for (const [label, text] of x.looks || []) if (squeeze(label + x.zh) === q || (q.length > 2 && squeeze(english(text)) === q)) items.push({ text, zh: label + x.zh, also: '', forms: [[form(text), text]] });
       }
+      const same = x => squeeze(x.zh) === q || squeeze(english(x.text)) === q;
+      items.sort((a, b) => same(b) - same(a));
       if (s.adult && !adultOpen) hidden += items.length;
-      else if (items.length) out.push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
+      else if (items.length) (same(items[0]) ? first : out).push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
     }
+    out.unshift(...first);
     if (hidden) return [...out, closed(`「成人」分類裡還有 ${hidden} 個，展開後才會列出。`)];
     return out.length ? out : [h('p', { class: 'muted' }, '這裡沒有。在右邊的框裡打字，可以找全部的標籤。')];
   }

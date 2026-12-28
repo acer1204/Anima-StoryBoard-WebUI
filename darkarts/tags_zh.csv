@@ -1258,7 +1258,7 @@ film_grain,0,18983,底片顆粒
 pink_bowtie,0,18918,粉紅色領結
 mechanical_arms,0,18888,機械手臂
 polka_dot_background,0,18853,圓點背景
-ninja,0,18813,忍者 女忍者
+ninja,0,18813,忍者
 riding,0,18807,騎乘
 wide_shot,0,18803,遠景 廣角
 scar_on_cheek,0,18794,臉頰疤痕
@@ -3115,7 +3115,6 @@ striped_bodysuit,0,279,條紋緊身衣
 aqua_collar,0,278,水藍色項圈
 white_lips,0,276,白色嘴唇 白嘴唇
 grey_shawl,0,273,灰色披肩 灰披肩
-pink_ocean,1,272,粉紅色海
 green_mask,0,272,綠色面具 綠面具
 orange_brooch,0,265,橘色胸針 橘胸針
 white_tiger_print,0,265,白色老虎紋 白老虎紋
@@ -3317,17 +3316,14 @@ aqua_pajamas,0,109,水藍色睡衣
 yellow_rope,0,107,黃色繩子 黃繩子
 frilled_eyepatch,0,107,荷葉邊眼罩
 plaid_sweater,0,107,格紋毛衣
-red_leopard,1,107,紅色豹 紅豹
 aqua_butterfly,0,106,水藍色蝴蝶
 brown_leg_warmers,0,106,棕色腿套 棕腿套
-green_night,1,105,綠色夜晚 綠夜晚
 holding_pants,0,105,拿著褲子
 brown_poncho,0,105,棕色斗篷衣 棕斗篷衣
 striped_border,0,104,條紋邊框
 frilled_hood,0,103,荷葉邊兜帽
 red_bird,0,102,紅色鳥 紅鳥
 holding_back,0,100,拿著背部
-blue_door,1,100,藍色門 藍門
 plaid_pajamas,0,96,格紋睡衣
 frilled_cloak,0,92,荷葉邊斗篷
 striped_umbrella,0,92,條紋雨傘
@@ -5035,3 +5031,159 @@ black_bandeau,0,1733,黑色裹胸 黑裹胸
 white_bandeau,0,1463,白色裹胸 白裹胸
 red_bandeau,0,1151,紅色裹胸 紅裹胸
 blue_bandeau,0,544,藍色裹胸 藍裹胸
+cum_on_upper_body,0,96902,上半身沾精
+insect,0,61474,昆蟲
+cum_on_lower_body,0,33316,下半身沾精
+bridal_garter,0,17177,新娘吊襪帶
+disembodied_limb,0,14149,脫離身體的肢體
+pistol,0,13945,手槍
+sunglasses_on_head,0,6562,頭上架墨鏡
+insect_girl,0,5183,昆蟲娘
+mechanical_parts,0,4169,機械零件
+pussy_juice_drip,0,3634,愛液滴落
+holding_spear,0,3372,拿著長槍
+keychain,0,2279,鑰匙圈吊飾
+glasses_on_head,0,1881,眼鏡戴在頭上
+frilled_bikini_top,0,1654,荷葉邊比基尼上衣
+light_blue_background,0,1640,淺藍色背景
+window_shade,0,1477,窗戶遮簾
+compass_rose_halo,0,1368,羅盤玫瑰光環
+kunoichi,0,1232,女忍者
+holding_drinking_glass,0,1184,拿著玻璃杯
+lightning_bolt,0,1085,一道閃電
+holding_trident,0,946,拿著三叉戟
+belt_chain,0,905,皮帶鏈
+yamakasa,0,876,博多祇園山笠
+milking,0,800,擠奶
+female_knight,0,788,女騎士
+floating_hair_ornament,0,716,漂浮的髮飾
+sunglasses_removed,0,643,摘下墨鏡
+black_bikesuit,0,595,黑色機車皮衣
+holding_lance,0,592,拿著騎槍
+general-purpose_machine_gun,0,577,通用機槍
+pokemon_ears,0,568,寶可夢耳朵
+cum_on_armpit,0,562,腋下沾精
+sentai,0,545,戰隊
+rat_girl,0,530,老鼠娘
+sleep_bubble,0,493,睡覺鼻涕泡
+manicure,0,442,美甲
+sailor_uniform,0,439,水手制服
+double_scoop,0,427,雙球冰淇淋
+plate_carrier,0,419,防彈板背心
+ribbon_bra,0,409,緞帶胸罩
+gynoid,0,400,女性機器人
+cheetah_print,0,352,獵豹紋
+uterine_prolapse,0,345,子宮脫垂
+condom_in_clothes,0,334,衣服夾保險套
+pointing_gun,0,324,用槍指著
+earlobes,0,311,耳垂
+mound_of_venus,0,310,陰阜
+holding_mug,0,297,拿著馬克杯
+holding_bikini,0,268,拿著比基尼
+missile_launcher,0,257,飛彈發射器
+red_blindfold,0,249,紅色蒙眼布
+cum_on_arms,0,237,雙臂沾精
+canopy,0,235,頂篷
+heart-shaped_sunglasses,0,231,愛心形墨鏡
+pedicure,0,223,足部美甲
+tile_background,0,223,磁磚背景
+triple_scoop,0,212,三球冰淇淋
+cum_on_panties,0,209,內褲沾精
+cum_on_hand,0,201,手上沾精
+bald_spot,0,198,禿一塊
+holding_bikini_top,0,193,拿著比基尼上衣
+macedonian_flag,0,193,馬其頓國旗
+antenna,0,169,天線
+no_skirt,0,158,沒穿裙子
+holding_glass,0,137,拿著杯子
+blue_earrings,0,132,藍色耳環
+holding_teddy_bear,0,130,抱著泰迪熊
+planted_spear,0,121,插在地上的長槍
+cum_on_belly,0,120,肚子沾精
+women's_wallet,0,108,女用長夾
+naked_socks,0,106,裸體只穿襪
+holding_bikini_bottom,0,102,拿著比基尼泳褲
+too_many_hairclips,0,97,過多髮夾
+cropped_feet,0,93,腳部被裁切
+bazooka,0,91,肩扛火箭筒
+holding_naginata,0,89,拿著薙刀
+kuro_gyaru,0,89,黑皮辣妹
+x_buster,0,77,X破壞砲（洛克人）
+holding_sparkler,0,76,拿著仙女棒
+red_earrings,0,74,紅色耳環
+psychederhythm_psychomaster,0,72,Psychomaster吉他
+print_obi,0,71,印花和服腰帶
+animal_keychain,0,69,動物鑰匙圈
+three-piece_suit,0,67,三件式西裝
+windows_desktop,0,65,Windows桌面
+writing_on_fourth_wall,0,65,在第四面牆寫字
+clothes_only,0,64,只有衣服
+four_arms,0,64,四隻手臂
+tanuki_ears,0,63,狸貓耳
+leotard_sweater,0,61,連身衣式毛衣
+mega_buster,0,59,洛克砲
+showing_armpits,0,59,展示腋下
+light_green_background,0,58,淺綠色背景
+huge_sword,0,55,巨大的劍
+coke_bottle,0,54,可樂瓶
+mk_18_carbine,0,54,Mk18卡賓槍
+coveralls,0,53,連身工作服
+green_earrings,0,52,綠色耳環
+gym_clothes,0,52,體育服裝
+hand_between_breasts,0,51,手放在胸間
+holding_lifebuoy,0,50,拿著救生圈
+cum_on_shoes,0,49,鞋子沾精
+pteranodon,0,49,無齒翼龍
+green_smoke,0,47,綠色煙
+cum_on_swimsuit,0,46,泳裝沾精
+fur-trimmed_hat,0,46,毛邊帽子
+blue_blindfold,0,45,藍色蒙眼布
+print_yukata,0,45,印花浴衣
+purple_blindfold,0,45,紫色蒙眼布
+tanuki_tail,0,45,狸貓尾巴
+naval_flag,0,44,海軍旗
+blue_blazer,0,41,藍色西裝外套制服
+menpo,0,41,日式面甲
+bunny_ears_gesture,0,40,兔耳手勢
+school_hall,0,40,學校走廊
+piano_wire,0,36,鋼琴線
+red_string,0,36,紅色繩線
+shaded_eyes,0,36,眼部陰影
+open_yukata,0,35,敞開的浴衣
+cum_on_arm,0,30,手臂沾精
+thighhighs_only,0,29,只穿過膝襪
+holding_rapier,0,28,拿著刺劍
+huge_gun,0,28,巨大槍砲
+quadruple_scoop,0,28,四球冰淇淋
+black_wolf,0,27,黑色狼
+horn_hair_ornament,0,27,角造型髮飾
+sword_guard_stance,0,27,持劍防禦架式
+arm_lock,0,25,鎖臂
+blank_thought_bubble,0,25,空白思考框
+pink_blindfold,0,25,粉紅色蒙眼布
+putting_on_boots,0,25,穿靴子
+adjusting_hat,0,23,調整帽子
+breast_comparison,0,23,比較胸部
+payot,0,23,猶太鬢髮
+pink_earrings,0,23,粉紅色耳環
+cum_on_socks,0,22,短襪沾精
+holding_teacup,0,22,拿著茶杯
+purple_obi,0,22,紫色和服腰帶
+sketchy,0,22,潦草線稿
+al_bhed_eyes,0,21,阿爾貝德族眼
+toyota_corolla_levin,0,21,豐田CorollaLevin
+white_yukata,0,21,白色浴衣
+cum_on_pantyhose,0,20,褲襪沾精
+dark_green_background,0,20,深綠色背景
+pink_weapon,0,20,粉紅色武器
+santa,0,20,聖誕老人
+red_apple,0,1676,紅色蘋果
+jaguar_print,0,900,美洲豹紋
+octopus_girl,0,278,章魚娘
+funny_glasses,0,210,搞笑眼鏡
+white_dove,0,155,白色鴿子
+blue_jeans,0,118,藍色牛仔褲
+steel_ball,0,83,鋼球
+roof,0,53,屋頂
+ribbon_bangs,0,36,瀏海綁緞帶
+toweling_off,0,20,用毛巾擦身

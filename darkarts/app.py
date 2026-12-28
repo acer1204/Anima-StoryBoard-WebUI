@@ -23,7 +23,6 @@ from .catalog import Catalog
 from .comfy import Comfy, ComfyError
 from .settings import Bad
 from .store import Store
-from .tags import Tags
 
 HERE = Path(__file__).parent
 LOCAL = {"127.0.0.1", "localhost", "::1"}
@@ -69,10 +68,9 @@ class App:
     def __init__(self, config: dict[str, Any], data: Path):
         self.config = config
         self.store = Store(data)
-        self.tags = Tags(HERE / "tags_zh.csv", ROOT / "tagdata" / "danbooru_2025-09-01_pt20-ia-dd.csv", ROOT / "tagdata" / "gelbooru-09-09-2025.csv", picker.adult(HERE / "picker.csv"))
-        shelves = picker.shelves(HERE / "picker.csv", HERE / "tags_zh.csv", self.tags.renamed)
+        self.tags, shelves = picker.load(HERE, ROOT / "tagdata")
         self.shelves = json.dumps(shelves, ensure_ascii=False)
-        self.sorter = sorter.Sorter(shelves, self.tags)
+        self.sorter = sorter.Sorter(shelves, self.tags, (HERE / "hidden.txt").read_text(encoding="utf-8").split())
         self.comfy = Comfy(config["comfy_url"], self.on_event)
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()

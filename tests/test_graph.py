@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from darkarts import builder, catalog, graph, picker, reader, settings, sorter  # noqa: E402
-from darkarts.tags import Tags  # noqa: E402
+from darkarts.tags import Tags, written  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
 
@@ -268,15 +268,20 @@ class Checks(unittest.TestCase):
 
     def test_harmless_sentences(self):
         """A short Chinese name of an adult tag must not be found inside an ordinary sentence."""
-        data = ROOT / "tagdata"
-        t = Tags(ROOT / "darkarts" / "tags_zh.csv", next(data.glob("danbooru*.csv")), next(data.glob("gelbooru*.csv")), picker.adult(ROOT / "darkarts" / "picker.csv"))
-        shelves = picker.shelves(ROOT / "darkarts" / "picker.csv", ROOT / "darkarts" / "tags_zh.csv", t.renamed)
+        t, shelves = picker.load(ROOT / "darkarts", ROOT / "tagdata")
         adult = {i["text"] for g in shelves[-1]["groups"] for i in g["items"]}
         for q in ("女生用手做愛心", "從水中出現的女孩", "露出微笑的女孩", "城市上空的夜景", "雙手交叉站在路口", "拿著百合花", "雙腿交叉坐著", "十指交扣", "跨坐在機車上", "拿著綑綁的木柴", "掀起窗簾", "聖光照在教堂", "裙下短褲", "bl",
                   "女孩在午後入睡", "側躺後入睡的女孩", "帽子戴在正常位置", "女生開心做愛心", "站著做愛心的女孩", "女孩叫做愛麗絲", "在門口交談的兩個女生", "陽光從窗內射進來", "火山口爆發", "牛乳交給女孩", "三人行走在街上", "兩女一男在餐廳吃飯",
                   "坐在對面座位的女孩", "陽光射在臉上", "戴著小胸針的女孩", "側胸口袋", "女孩胸貼著牆", "旁邊有碼頭的海邊", "瀏海剛好遮住眼睛", "手指插入口袋", "女孩正在脫鞋", "吃蟹肉棒", "吹簫的古裝美女", "空調教室裡的學生", "浪潮吹拂的海邊", "冬天只穿外套的女孩"):
             found = {x for r in t.find(q)["rows"][:4] for x in r["text"].split(", ")}
             self.assertFalse(found & adult, q)
+        first = lambda q: t.find(q)["rows"][0]["text"]
+        self.assertEqual([first(q) for q in ("formal_clothes", "lifting own clothes", "holding clothes", "off-shoulder", "kunoichi", "女忍者", "pistol", "ninja", "忍者", "drinking", "handgun")],
+                         ["formal", "lifted by self", "holding clothes", "off shoulder", "kunoichi", "kunoichi", "pistol", "ninja", "ninja", "drinking", "handgun"])
+        words = [i["text"] for s in shelves for g in s["groups"] for i in g["items"]] + [look[1] for s in shelves for g in s["groups"] for i in g["items"] for look in i.get("looks", [])]
+        self.assertEqual(len(words), len(set(words)))
+        loose = {i["text"] for s in shelves for g in s["groups"] for i in g["items"] if i.get("loose")}
+        self.assertFalse(set(words) - loose - {written(r[0], r[1]) for r in t.rows})
         self.assertEqual(t.find("戴著小胸針的女孩")["rows"][0]["text"], "brooch, 1girl")
         self.assertEqual([t.find(q)["rows"][0]["text"] for q in ("騎乘位", "三人行", "做愛", "裸體的女人")], ["cowgirl position", "threesome", "sex", "nude, 1girl"])
 
@@ -301,13 +306,32 @@ class Checks(unittest.TestCase):
         for odd in ({}, {"1": None}, {"1": {"inputs": {"positive": [], "negative": []}}}, {"1": {"inputs": {"positive": ["1", 0], "negative": ["1", 0]}}}):
             self.assertEqual(reader.from_nodes(odd, "positive"), "")
 
+    def test_all_words(self):
+        here = ROOT / "darkarts"
+        t, shelves = picker.load(here, ROOT / "tagdata")
+        items = [(s["name"], g["name"], i) for s in shelves for g in s["groups"] for i in g["items"]]
+        words = [i["text"] for _, _, i in items] + [look[1] for _, _, i in items for look in i.get("looks", [])]
+        self.assertGreater(len(words), 33000)
+        self.assertEqual(len(words), len(set(words)))
+        self.assertTrue(all(i["zh"] and s and g for s, g, i in items))
+        self.assertEqual([s["name"] for s in shelves][-2:], ["特定作品", "成人"])
+        place = {i["text"]: (s, i) for s, _, i in items}
+        self.assertEqual(place["cinematic lighting"], ("光線與特效", {"text": "cinematic lighting", "zh": "電影感光線", "also": "", "loose": True}))
+        self.assertEqual((place["mooncake"][0], place["bowler hat"][0], place["kunoichi"][0]), ("道具", "帽子與配件", "人物"))
+        hidden = (here / "hidden.txt").read_text(encoding="utf-8").split()
+        self.assertFalse({n.replace("_", " ") for n in hidden} & {i["text"] for s, _, i in items if s != "成人"})
+        known = {(s, g) for s, g, _ in items}
+        self.assertFalse(set(picker.phrases(here / "phrases.txt")) - known)
+        sort = sorter.Sorter(shelves, t, hidden)
+        self.assertFalse([n for n in hidden if sort.one(n)["shelf"]])
+        self.assertFalse([i["text"] for s, _, i in items if s != "成人" and not sort.one(i["text"])["shelf"]])
+
     def test_sorter(self):
-        data, here = ROOT / "tagdata", ROOT / "darkarts"
-        t = Tags(here / "tags_zh.csv", next(data.glob("danbooru*.csv")), next(data.glob("gelbooru*.csv")), picker.adult(here / "picker.csv"))
-        s = sorter.Sorter(picker.shelves(here / "picker.csv", here / "tags_zh.csv", t.renamed), t)
+        t, shelves = picker.load(ROOT / "darkarts", ROOT / "tagdata")
+        s = sorter.Sorter(shelves, t)
         want = {"long hair": "頭髮", "Red_Eyes": "眼睛", "smile.": "表情", "white shirt": "上衣", "black fur-trimmed vest": "上衣", "from below": "鏡頭", "blue sky": "場景", "golden rim light": "光線與特效",
                 "masterpiece": "畫質", "score_9": "畫質", "year 2025": "畫質", "hatsune miku": "角色與作品", "@somebody": "畫師", "maomao \\(kusuriya no hitorigoto\\)": "角色與作品",
-                "She walks through a park with her dog": "其他", "clockwork": "其他", "nude": "", "loli": "", "a nude statue": ""}
+                "She walks through a park with her dog": "其他", "clockwork thoughts": "其他", "nude": "", "loli": "", "a nude statue": ""}
         self.assertEqual({w: r["shelf"] for w, r in zip(want, s.sort(want))}, want)
         self.assertEqual(s.one("Red_Eyes")["text"], "red eyes")
         self.assertEqual(s.one(""), {"text": "", "zh": "", "shelf": "其他"})

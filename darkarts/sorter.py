@@ -26,8 +26,10 @@ def key(word: str) -> str:
 
 
 class Sorter:
-    def __init__(self, shelves: list[dict[str, Any]], tags: Tags) -> None:
+    def __init__(self, shelves: list[dict[str, Any]], tags: Tags, hidden: Iterable[str] = ()) -> None:
+        """`hidden`: more words the page 參考 only counts."""
         self.tags = tags
+        self.hidden = {key(tags.renamed.get(name, name)) for name in hidden} | {key(name) for name in hidden}
         self.order = [s["name"] for s in shelves if not s.get("adult")] + [QUALITY, NAMES, ARTISTS, OTHER]
         self.place: dict[str, tuple[str, str, str]] = {}       # key: text, Chinese name, shelf
         adult: set[str] = set()
@@ -62,7 +64,7 @@ class Sorter:
             shelf = QUALITY
         else:
             shelf = self.guess(name)
-        if NEVER.search(name) or self.adult.search(name):
+        if NEVER.search(name) or name in self.hidden or (not at and self.adult.search(name)):
             shelf = HIDDEN
         return {"text": text, "zh": zh, "shelf": shelf}
 
