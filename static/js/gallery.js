@@ -23,6 +23,28 @@ export function gone(id) {
   emit('jobs');
 }
 
+// The row on the page 生成 was cleared: `removed` are gone, `hidden` are in the gallery and only left the row.
+export function cleared({ removed, hidden }) {
+  const away = new Set([...removed, ...hidden]);
+  live.recent = live.recent.filter(r => !away.has(r.id));
+  if (away.has(live.last?.id)) live.last = live.recent[0] || null;
+  for (const id of removed) emit('removed', id);
+  emit('cleared', away);
+  emit('recent');
+  emit('jobs');
+}
+export async function clearRow() {
+  try {
+    const { unsaved, kept } = await api('/api/history/clear');
+    if (!unsaved.length && !kept.length) return;
+    const text = [unsaved.length ? `會刪除 ${unsaved.length} 張沒存到圖庫的圖（包含「圖庫」頁「未保存」裡的），刪掉就找不回來。` : '沒有要刪除的圖。',
+      kept.length && `已存到圖庫的 ${kept.length} 張會留在圖庫，只是不再顯示在這一排。`].filter(Boolean).join('');
+    if (!await ask('清空這排', text, unsaved.length ? `刪除 ${unsaved.length} 張` : '清空')) return;
+    const { removed, left } = await api('/api/history/clear', { method: 'POST', body: { ids: [...unsaved, ...kept] } });
+    toast([removed ? `已刪除 ${removed} 張沒存的圖` : '已清空這排', left && `${left} 張正在被讀取，請再按一次`].filter(Boolean).join('，'));
+  } catch (error) { fail(error); }
+}
+
 export async function bring(files) {
   let added = 0, known = 0, partly = 0, last = null;
   if (!files.length) return;

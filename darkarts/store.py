@@ -27,6 +27,8 @@ class Store:
         if "kept" not in names:   # before v1.01.00 every picture was kept
             self.db.execute("ALTER TABLE jobs ADD COLUMN kept INTEGER DEFAULT 1")
             self.db.execute("ALTER TABLE jobs ADD COLUMN origin TEXT DEFAULT ''")
+        if "listed" not in names:   # shown in the row under the picture on the page 生成; the gallery does not care
+            self.db.execute("ALTER TABLE jobs ADD COLUMN listed INTEGER DEFAULT 1")
         self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON jobs(created DESC)")
         self.db.execute("""CREATE TABLE IF NOT EXISTS refs(
             id TEXT PRIMARY KEY, created INTEGER, name TEXT, prompt TEXT, own INTEGER, file TEXT, width INTEGER, height INTEGER)""")
@@ -96,13 +98,30 @@ class Store:
                 (before, kept, kept, self._like(search), limit)).fetchall()
         return [self._row(r) for r in rows]
 
+    def recent(self, limit: int) -> list[dict[str, Any]]:
+        """The row under the picture: made here and not cleared away."""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM jobs WHERE status='done' AND listed=1 AND origin='' ORDER BY created DESC LIMIT ?", (limit,)).fetchall()
+        return [self._row(r) for r in rows]
+
+    def clearable(self) -> tuple[list[str], list[str]]:
+        """What clearing the row would delete (not in the gallery), and what it would only take out of the row."""
+        with self.lock:
+            rows = self.db.execute("SELECT id,kept FROM jobs WHERE status='done' AND (kept=0 OR (listed=1 AND origin=''))").fetchall()
+        return [r["id"] for r in rows if not r["kept"]], [r["id"] for r in rows if r["kept"]]
+
+    def unlist(self, job_id: str) -> None:
+        with self.lock:
+            self.db.execute("UPDATE jobs SET listed=0 WHERE id=?", (job_id,))
+            self.db.commit()
+
     def remove(self, job_id: str) -> None:
+        for folder in ("thumbs", "unsaved"):      # the row last: when a file is in use, the user can try again
+            for path in (self.folder / folder).glob(f"{job_id}_*"):
+                path.unlink(missing_ok=True)
         with self.lock:
             self.db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
             self.db.commit()
-        for folder in ("thumbs", "unsaved"):
-            for path in (self.folder / folder).glob(f"{job_id}_*"):
-                path.unlink(missing_ok=True)
 
     def old_unsaved(self, limit: int) -> list[str]:
         with self.lock:

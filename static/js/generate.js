@@ -3,7 +3,7 @@ import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
 import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, clearLoras, useModel, usedSet } from './state.js';
 import { chooser, passButtons, picture } from './lora.js';
 import { promptBox } from './chips.js';
-import { show, keep, imageUrl, thumbUrl } from './gallery.js';
+import { show, keep, clearRow, imageUrl, thumbUrl } from './gallery.js';
 
 let count = 1;
 let sending = false;
@@ -188,7 +188,8 @@ export function page(cleanup) {
   const big = h('div', { class: 'big' });
   const info = h('div', { class: 'info' });
   const strip = h('div', { class: 'strip' });
-  stage.append(big, info, h('div', { class: 'row' }, strip, toggle('自動存到圖庫', S.autosave, v => set({ autosave: v }), '關掉就自己挑')));
+  const clear = h('button', { type: 'button', class: 'link', title: '刪除沒存到圖庫的圖。已存到圖庫的會留在圖庫', onclick: clearRow }, '清空這排');
+  stage.append(big, info, h('div', { class: 'row' }, strip, h('div', { class: 'strip-side' }, toggle('自動存到圖庫', S.autosave, v => set({ autosave: v }), '關掉就自己挑'), clear)));
   // Buttons are only made again when they mean something else: a click must not get lost while progress comes in.
   const keys = {};
   const once = (part, key, make) => { if (keys[part] !== key) { keys[part] = key; make(); } };
@@ -224,6 +225,7 @@ export function page(cleanup) {
       once('big', 'none', () => fill(big, h('p', { class: 'muted' }, '寫好想畫的內容，按「生成」，圖會出現在這裡。')));
       once('info', 'none', () => fill(info));
     }
+    clear.hidden = !live.recent.length;
     const back = jobs.length > 0 && !!job;
     once('strip', `${back} ${job?.id} ${live.recent.map(r => r.id + r.kept)}`, () => fill(strip, back && h('button', { type: 'button', class: 'now', onclick: () => { selected = null; drawStage(); } }, '生成中'),
       live.recent.map(r => h('button', { type: 'button', class: r.kept ? 'saved' : '', title: r.kept ? '在圖庫裡' : '還沒存', 'aria-label': r.kept ? '看這張（在圖庫裡）' : '看這張（還沒存）', 'aria-pressed': String(job?.id === r.id), onclick: () => { selected = r; drawStage(); } }, h('img', { src: thumbUrl(r, finalIndex(r)), alt: '', loading: 'lazy' })))));
@@ -235,6 +237,7 @@ export function page(cleanup) {
   cleanup(on('done', fresh));
   cleanup(on('changed', job => { if (selected?.id === job.id) selected = job; drawStage(); }));
   cleanup(on('removed', id => { if (selected?.id === id) { selected = null; drawStage(); } }));
+  cleanup(on('cleared', away => { if (away.has(selected?.id)) selected = null; }));
   cleanup(on('recent', fresh));
   return h('div', { class: 'generate' }, panel, stage);
 }

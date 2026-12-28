@@ -208,8 +208,9 @@ class App:
                 self.store.update(job_id, status="error", error=text)
             self.live.pop(job_id, None)
             for old in self.store.old_unsaved(UNSAVED):
-                self.store.remove(old)
-                await self.tell("gone", id=old)
+                with suppress(PermissionError):      # being read just now: next time
+                    self.store.remove(old)
+                    await self.tell("gone", id=old)
             await self.tell("finished", job=self.job(self.store.get(job_id)), stage=live.get("stage", ""))
             return True
         except ComfyError:
@@ -416,7 +417,7 @@ class App:
             "models": self.catalog.models, "loras": self.catalog.loras,
             "menu": self.store.read("menu", {"groups": [], "items": []}), "sets": self.store.read("sets", []), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
-            "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]})
+            "recent": [self.job(r) for r in self.store.recent(30)]})
 
     async def refresh(self, _: web.Request) -> web.Response:
         before = {m["name"] for m in self.catalog.models + self.catalog.loras}
@@ -617,9 +618,42 @@ class App:
         job_id = str((await request.json()).get("id"))
         if job_id in self.live:
             raise Bad("這張圖還在生成中。")
-        self.store.remove(job_id)
+        if not await self.drop(job_id):
+            raise Bad("這張圖正在被讀取，請稍後再刪一次。")
         await self.tell("gone", id=job_id)
         return web.json_response({"ok": True})
+
+    async def drop(self, job_id: str) -> bool:
+        for _ in range(5):
+            try:
+                self.store.remove(job_id)
+                return True
+            except PermissionError:     # Windows, while the file is being sent
+                await asyncio.sleep(0.2)
+        return False
+
+    async def clearable(self, _: web.Request) -> web.Response:
+        unsaved, kept = self.store.clearable()
+        return web.json_response({"unsaved": unsaved, "kept": kept})
+
+    async def clear(self, request: web.Request) -> web.Response:
+        """Clears the row under the picture: deletes what is not in the gallery. Only the named pictures, so one that was finished meanwhile stays."""
+        named = {str(i) for i in (await request.json())["ids"]}
+        removed, hidden, left = [], [], 0
+        async with self.keeping:      # one that is being put into the gallery right now is not deleted
+            unsaved, kept = self.store.clearable()
+            for job_id in kept:
+                if job_id in named:
+                    self.store.unlist(job_id)
+                    hidden.append(job_id)
+            for job_id in unsaved:
+                if job_id in named:
+                    if await self.drop(job_id):
+                        removed.append(job_id)
+                    else:
+                        left += 1
+        await self.tell("cleared", removed=removed, hidden=hidden)
+        return web.json_response({"removed": len(removed), "hidden": len(hidden), "left": left})
 
     # ---------------------------------------------------------------- web plumbing
     async def socket(self, request: web.Request) -> web.WebSocketResponse:
@@ -627,7 +661,7 @@ class App:
         await ws.prepare(request)
         client = Client(ws)
         client.put(json.dumps({"type": "hello", "online": self.comfy.online, "jobs": [self.public(j) for j in self.live.values()],
-                               "recent": [self.job(r) for r in self.store.history(2**62, 30, "") if not r["origin"]]}, ensure_ascii=False))
+                               "recent": [self.job(r) for r in self.store.recent(30)]}, ensure_ascii=False))
         self.clients.add(client)
         sender = asyncio.create_task(client.run())
         try:
@@ -747,7 +781,7 @@ class App:
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
             web.post("/api/menu", self.save_menu), web.post("/api/sets", self.save_sets), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),
-            web.get("/api/history", self.history), web.post("/api/history/remove", self.forget), web.post("/api/keep", self.keep), web.post("/api/import", self.bring),
+            web.get("/api/history", self.history), web.post("/api/history/remove", self.forget), web.get("/api/history/clear", self.clearable), web.post("/api/history/clear", self.clear), web.post("/api/keep", self.keep), web.post("/api/import", self.bring),
             web.get(r"/api/image/{job}/{index:\d+}", self.image), web.get(r"/api/thumb/{job}/{index:\d+}", self.thumb),
             web.post(r"/api/reuse/{job}/{index:\d+}", self.reuse),
         ])

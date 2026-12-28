@@ -67,6 +67,7 @@ function connect() {
     else if (m.type === 'lists') { const { type, ...lists } = m; Object.assign(D, lists); news(); }
     else if (m.type === 'changed') gallery.changed(m.job);
     else if (m.type === 'gone') gallery.gone(m.id);
+    else if (m.type === 'cleared') gallery.cleared(m);
     else if (m.type === 'job') {
       if (m.job.status === 'running' && live.jobs.get(m.job.id)?.status !== 'running') live.preview = null;
       live.jobs.set(m.job.id, m.job);

@@ -373,6 +373,34 @@ class Checks(unittest.TestCase):
             self.assertEqual((ids(), list((Path(folder) / "references").iterdir())), (["b"], []))
             store.db.close()
 
+    def test_clear_row(self):
+        import asyncio
+        import tempfile
+        from unittest import mock
+        from darkarts.app import App
+        from darkarts.store import Store
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder))
+            job = {"status": "done", "settings": {}, "positive": "", "negative": ""}
+            for n, (name, kept, more) in enumerate((("a", 0, {}), ("b", 1, {}), ("c", 1, {"origin": "all"}), ("d", 0, {}), ("e", 0, {"status": "running"}))):
+                store.add({**job, "id": name, "created": n, "kept": kept, **more})
+                for place in ("thumbs", "unsaved"):
+                    (Path(folder) / place / f"{name}_0.webp").write_bytes(b"x")
+            self.assertEqual([r["id"] for r in store.recent(9)], ["d", "b", "a"])
+            self.assertEqual(store.clearable(), (["a", "d"], ["b"]))
+            app = App.__new__(App)
+            app.store, app.keeping, app.tell = store, asyncio.Lock(), mock.AsyncMock()
+            ask = lambda *ids: asyncio.run(app.clear(mock.Mock(json=mock.AsyncMock(return_value={"ids": list(ids)}))))
+            ask("a", "b", "c", "e")          # d was finished after the question
+            self.assertEqual([r["id"] for r in store.recent(9)], ["d"])
+            self.assertEqual([r["id"] for r in store.history(99, 9, "", True)], ["c", "b"])         # the gallery is as before
+            self.assertEqual(sorted(p.name[0] for p in (Path(folder) / "unsaved").iterdir()), ["b", "c", "d", "e"])
+            self.assertEqual(app.tell.call_args.kwargs, {"removed": ["a"], "hidden": ["b"]})
+            with mock.patch.object(store, "remove", side_effect=PermissionError), mock.patch("asyncio.sleep", mock.AsyncMock()):
+                self.assertIn(b'"left": 1', ask("d").body)
+            self.assertTrue(store.get("d"))
+            store.db.close()
+
     def test_small_pictures(self):
         import io
         import tempfile
