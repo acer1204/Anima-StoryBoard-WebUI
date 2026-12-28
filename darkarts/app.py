@@ -28,6 +28,8 @@ HERE = Path(__file__).parent
 LOCAL = {"127.0.0.1", "localhost", "::1"}
 MAX_UPLOAD = 100 << 20
 SMALL = (1536, 512)
+TOO_BIG = "顯示卡記憶體不夠。把解析度調小，或關掉「再次精修」和「模型放大」再試。"
+STUCK = "顯示卡記憶體被占滿了，不是這張圖太大。請關掉 ComfyUI 的黑色視窗再重新打開；還是一樣的話，關掉其他用顯示卡的程式。"
 UNSAVED = 100   # so many pictures that were not saved stay available
 
 
@@ -200,7 +202,10 @@ class App:
                 self.store.update(job_id, status="cancelled")
             else:
                 error = events.get("execution_error", {})
-                self.store.update(job_id, status="error", error=self.reason(error))
+                text = self.reason(error)
+                if text == TOO_BIG and await self.stuck():
+                    text = STUCK
+                self.store.update(job_id, status="error", error=text)
             self.live.pop(job_id, None)
             for old in self.store.old_unsaved(UNSAVED):
                 self.store.remove(old)
@@ -217,10 +222,23 @@ class App:
         text = str(error.get("exception_message", "")).strip()
         where = error.get("node_type", "")
         if "out of memory" in text.lower() or "OutOfMemory" in str(error.get("exception_type", "")):
-            return "顯示卡記憶體不夠。把解析度調小，或關掉「再次精修」和「模型放大」再試。"
+            return TOO_BIG
         if "shape" in text.lower() or "size mismatch" in text.lower() or "mat1" in text.lower():
             return f"模型、文字編碼器或 LoRA 彼此不相容（{where}：{text[:200]}）"
         return f"{where}：{text[:400]}" if text else "ComfyUI 沒有說明原因。"
+
+    async def stuck(self) -> bool:
+        """After "out of memory": is the card still full although ComfyUI has put its models away? Then smaller pictures do not help."""
+        try:
+            queue = await self.comfy.get("/queue")
+            if queue.get("queue_running") or queue.get("queue_pending"):
+                return False
+            await self.comfy.post("/free", {"unload_models": True, "free_memory": True})
+            await asyncio.sleep(3)
+            card = (await self.comfy.get("/system_stats"))["devices"][0]
+            return card["vram_free"] < card["vram_total"] * 0.25
+        except (ComfyError, KeyError, IndexError, TypeError):
+            return False
 
     async def measure(self, job_id: str, images: list[dict[str, Any]], copy: bool = False) -> list[dict[str, Any]]:
         """Adds the size and makes a small picture for the gallery."""

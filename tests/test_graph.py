@@ -397,6 +397,23 @@ class Checks(unittest.TestCase):
             self.assertIn(App.small(broken, Path(folder) / "a.webp"), ((80, 40), (40, 80)))
             self.assertEqual(len(list(Path(folder).iterdir())), 1)
 
+    def test_card_is_full(self):
+        import asyncio
+        from unittest import mock
+        from darkarts.app import App
+        class Comfy:
+            def __init__(self, free, running=()):
+                self.free, self.running, self.asked = free, list(running), []
+            async def get(self, path):
+                return {"queue_running": self.running, "queue_pending": []} if path == "/queue" else {"devices": [{"vram_total": 24, "vram_free": self.free}]}
+            async def post(self, path, body):
+                self.asked.append(path)
+        for comfy, stuck, asked in ((Comfy(1), True, ["/free"]), (Comfy(20), False, ["/free"]), (Comfy(1, ["job"]), False, [])):
+            app = App.__new__(App)
+            app.comfy = comfy
+            with mock.patch("asyncio.sleep", mock.AsyncMock()):
+                self.assertEqual((asyncio.run(app.stuck()), comfy.asked), (stuck, asked))
+
     def test_presets(self):
         p = settings.change_presets([], {"name": "a", "settings": {"x": 1}})
         p = settings.change_presets(p, {"name": "b", "settings": {}})

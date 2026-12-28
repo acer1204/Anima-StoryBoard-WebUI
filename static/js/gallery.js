@@ -52,10 +52,16 @@ export function show(job) {
   const use = mode => async () => {
     try {
       const answer = await api(`/api/reuse/${job.id}/${index}`, { method: 'POST', body: {} });
-      (await import('./generate.js')).useImage(answer, mode);
+      const { useImage } = await import('./generate.js');
+      const old = structuredClone(S);
+      // The words must be those of this picture: with other ones, two pictures get mixed.
+      if (job.origin !== 'none') apply({ ...s, seed_mode: 'random', builder: { ...s.builder, fresh: false } });
+      useImage(answer, mode);
       d.close();
       location.hash = '#generate';
-      toast(mode === 'refine' ? '已放好圖，按「生成」就會精修放大' : '已放到參考圖，按「生成」就會照著重畫');
+      const then = mode === 'refine' ? '按「生成」就會精修放大' : '按「生成」就會照著重畫';
+      if (job.origin === 'none') toast(`已放好圖，${then}。這個檔案沒有提示詞，請先在「想畫什麼」寫這張圖的內容，不然會和你現在寫的混在一起`);
+      else toast(`已帶入這張圖和它的提示詞${full ? '、LoRA' : ''}，${then}`, { label: '只要圖，用我原本寫的', run: () => { apply(old); useImage(answer, mode); } });
     } catch (error) { fail(error); }
   };
   const fact = (name, value) => value && [h('dt', {}, name), h('dd', {}, value)];
