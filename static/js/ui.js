@@ -1,4 +1,6 @@
 // Small helpers: building elements, dialogs, messages.
+import { t } from './i18n.js';
+
 const PATHS = {
   plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', dice: 'M5 5h14v14H5zM9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01',
   lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01', edit: 'M4 20l1-4L16 5l3 3L8 19z',
@@ -61,7 +63,7 @@ export function dialog(title, content, { wide, onclose } = {}) {
   const finish = () => { if (!open) return; open = false; if (box.contains($('toasts'))) place(document.body); box.remove(); onclose?.(); };   // the close event can come late
   const close = () => { box.close(); finish(); };
   box.append(h('div', { class: 'dialog-head' }, h('h2', {}, title),
-    h('button', { type: 'button', class: 'icon-button', 'aria-label': '關閉', onclick: close }, icon('close'))),
+    h('button', { type: 'button', class: 'icon-button', 'aria-label': t`關閉`, onclick: close }, icon('close'))),
   h('div', { class: 'dialog-body' }, content));
   let down = false;
   box.addEventListener('mousedown', e => { down = e.target === box; });
@@ -76,7 +78,7 @@ export function ask(title, text, yes) {
   return new Promise(resolve => {
     let answer = false;
     const d = dialog(title, [h('p', {}, text), h('div', { class: 'row end' },
-      h('button', { type: 'button', onclick: () => d.close() }, '取消'),
+      h('button', { type: 'button', onclick: () => d.close() }, t`取消`),
       h('button', { type: 'button', class: 'primary', onclick: () => { answer = true; d.close(); } }, yes))], { onclose: () => resolve(answer) });
   });
 }
@@ -87,7 +89,7 @@ export function askText(title, label, value = '') {
     const input = h('input', { type: 'text', value, maxLength: 60 });
     const d = dialog(title, h('form', { onsubmit: e => { e.preventDefault(); answer = input.value.trim() || null; d.close(); } },
       h('label', { class: 'field' }, h('span', {}, label), input),
-      h('div', { class: 'row end' }, h('button', { type: 'button', onclick: () => d.close() }, '取消'), h('button', { class: 'primary' }, '確定'))),
+      h('div', { class: 'row end' }, h('button', { type: 'button', onclick: () => d.close() }, t`取消`), h('button', { class: 'primary' }, t`確定`))),
     { onclose: () => resolve(answer) });
     input.select();
   });
@@ -98,15 +100,15 @@ export const toggle = (label, checked, change, hint) => h('label', { class: 'tog
 
 export const select = (label, value, options, change, hint) => {
   const list = options.map(o => Array.isArray(o) ? o : [o, o]);
-  if (!list.some(o => o[0] === value)) list.unshift([value, `${value}（找不到）`]);
+  if (!list.some(o => o[0] === value)) list.unshift([value, t`${value}（找不到）`]);
   return h('label', { class: 'field' }, h('span', {}, label),
-    h('select', { onchange: e => change(e.target.value) }, list.map(([v, t]) => h('option', { value: v, selected: v === value }, t))), hint && h('small', {}, hint));
+    h('select', { onchange: e => change(e.target.value) }, list.map(([v, name]) => h('option', { value: v, selected: v === value }, name))), hint && h('small', {}, hint));
 };
 
 export function slider(label, value, [min, max, step], change, hint) {
   const show = v => String(Math.round(v * 100) / 100);
   const range = h('input', { type: 'range', min, max, step, 'aria-label': label, oninput: () => { box.value = range.value; change(Number(range.value)); } });
-  const box = h('input', { type: 'number', step: 'any', class: 'num', 'aria-label': label + '數值', value: show(value), onchange: () => {
+  const box = h('input', { type: 'number', step: 'any', class: 'num', 'aria-label': t`${label}數值`, value: show(value), onchange: () => {
     const v = Number(box.value);
     if (box.value === '' || !Number.isFinite(v)) { box.value = range.value; return; }
     range.value = v; change(v);

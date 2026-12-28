@@ -1,3 +1,4 @@
+import { t, lang, speak, fromServer } from './i18n.js';
 import { h, $, toast } from './ui.js';
 import { D, live, load, on, emit, flush } from './state.js';
 import * as generate from './generate.js';
@@ -8,7 +9,7 @@ import * as reference from './reference.js';
 import * as settings from './settings.js';
 import './complete.js';
 
-const PAGES = { generate: ['生成', generate], words: ['選詞', picker], lora: ['LoRA', lora], gallery: ['圖庫', gallery], reference: ['參考', reference], settings: ['設定', settings] };
+const PAGES = { generate: [() => t`生成`, generate], words: [() => t`選詞`, picker], lora: [() => 'LoRA', lora], gallery: [() => t`圖庫`, gallery], reference: [() => t`參考`, reference], settings: [() => t`設定`, settings] };
 let cleanups = [];
 let current = '';
 
@@ -21,7 +22,8 @@ function draw() {
   cleanups.forEach(fn => fn());
   cleanups = [];
   current = name;
-  $('tabs').replaceChildren(...Object.entries(PAGES).map(([id, [title]]) => h('a', { href: '#' + id, 'aria-current': id === name ? 'page' : undefined }, title)));
+  $('tabs').replaceChildren(...Object.entries(PAGES).map(([id, [title]]) => h('a', { href: '#' + id, 'aria-current': id === name ? 'page' : undefined }, title())));
+  $('tabs').setAttribute('aria-label', t`頁面`);
   $('page').replaceChildren(PAGES[name][1].page(fn => cleanups.push(fn)));
   const now = area();
   const top = same && old?.dataset.view === now?.dataset.view ? place : [0, 0];     // another tab of the page starts at the top
@@ -29,10 +31,11 @@ function draw() {
   window.scrollTo(0, top[1]);
 }
 
+let dead = false;       // the program itself does not answer
 function status() {
-  $('status').textContent = live.online ? '' : 'ComfyUI 沒有連上';
+  $('status').textContent = live.online ? '' : dead ? t`程式沒有連上` : t`ComfyUI 沒有連上`;
   $('notice').hidden = !D.problem;
-  $('notice').textContent = D.problem || '';
+  $('notice').textContent = fromServer(D.problem) || '';
 }
 
 const busy = () => document.activeElement?.matches('textarea,input') || document.querySelector('dialog');
@@ -41,7 +44,6 @@ const redraw = () => { if (busy()) owed = true; else { owed = false; emit('redra
 const news = () => { if (!['gallery', 'words', 'reference'].includes(current)) redraw(); };     // these show nothing of the lists, and would lose their place
 addEventListener('focusout', () => setTimeout(() => { if (owed) redraw(); }, 150));
 async function reload(then = redraw) { try { await load(false); status(); then(); } catch { /* the next connection tries again */ } }
-let dead = false;
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.binaryType = 'blob';
@@ -77,16 +79,21 @@ function connect() {
         live.recent = [m.job, ...live.recent.filter(r => r.id !== m.job.id)].slice(0, 30);
         live.last = m.job;
         emit('done', m.job);
-      } else if (m.job.status === 'error') toast(`沒有成功：${m.job.error}`);
+      } else if (m.job.status === 'error') toast(t`沒有成功：${fromServer(m.job.error)}`);
     }
     status();
     emit('jobs');
   };
-  ws.onclose = () => { dead = true; live.online = false; status(); $('status').textContent = '程式沒有連上'; emit('jobs'); setTimeout(connect, 3000); };
+  ws.onclose = () => { dead = true; live.online = false; status(); emit('jobs'); setTimeout(connect, 3000); };
 }
+
+const other = $('lang');        // names the language it changes to
+const name = () => { other.textContent = lang() === 'zh' ? 'English' : '\u4e2d\u6587'; other.lang = lang() === 'zh' ? 'en' : 'zh-Hant'; };
+other.addEventListener('click', () => { speak(lang() === 'zh' ? 'en' : 'zh'); name(); emit('lang'); emit('redraw'); status(); });
+name();
 
 window.addEventListener('hashchange', draw);
 window.addEventListener('pagehide', flush);
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && current === 'generate' && !document.querySelector('dialog')) document.querySelector('.panel')?.requestSubmit(); });
 on('redraw', draw);
-load(true).then(undo => { draw(); status(); connect(); if (undo) toast('已換成新的預設：模型、LoRA 和畫質詞', { label: '復原', run: undo }); }).catch(error => { $('page').replaceChildren(h('p', { class: 'empty' }, error.message)); });
+load(true).then(undo => { draw(); status(); connect(); if (undo) toast(t`已換成新的預設：模型、LoRA 和畫質詞`, { label: t`復原`, run: undo }); }).catch(error => { $('page').replaceChildren(h('p', { class: 'empty' }, error.message)); });

@@ -1,4 +1,6 @@
 // The page's data: settings (kept in this browser) and what the server knows.
+import { t, fromServer } from './i18n.js';
+
 export const S = {};
 export const D = { options: {}, models: [], loras: [], menu: { groups: [], items: [] }, sets: [], presets: [], notes: {}, defaults: {}, start: {} };   // defaults: the author's values, start: what the page begins with
 export const live = { jobs: new Map(), online: false, last: null, preview: null, recent: [] };
@@ -15,11 +17,11 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
   try {
     response = await fetch(path, { method, cache: 'no-store', headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
       body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
-  } catch { throw new Error('連不到 Anima StoryBoard 的程式，請確認黑色視窗還開著。'); }
+  } catch { throw new Error(t`連不到 Anima StoryBoard 的程式，請確認黑色視窗還開著。`); }
   const text = await response.text();
   let data;
   try { data = JSON.parse(text); } catch { data = {}; }
-  if (!response.ok) throw new Error(data.error || `伺服器回應 ${response.status}`);
+  if (!response.ok) throw new Error(fromServer(data.error) || t`伺服器回應 ${response.status}`);
   return data;
 }
 
@@ -180,10 +182,10 @@ export function finalSize(s = S) {
 const RTX = { rtx: true, rtx_denoise: false, rtx_deblur: false };
 const enlarge = () => D.start?.upmodel ? { upmodel: true, rtx: false } : { upmodel: false, ...RTX };
 export const QUALITY = [
-  { id: 'draft', name: '草稿', hint: '最快，先看構圖', set: { pass1: true, pass2: false, pass3: false, upmodel: false, rtx: false } },
-  { id: 'normal', name: '標準', hint: '平常用這個', get set() { return { pass1: true, pass2: true, pass3: false, ...enlarge() }; } },
-  { id: 'fine', name: '精細', hint: '多精修一次', get set() { return { pass1: true, pass2: true, pass3: true, ...enlarge() }; } },
-  { id: 'huge', name: '超大', hint: '精細再放大 2 倍', set: { pass1: true, pass2: true, pass3: true, upmodel: true, ...RTX } },
+  { id: 'draft', get name() { return t`草稿`; }, get hint() { return t`最快，先看構圖`; }, set: { pass1: true, pass2: false, pass3: false, upmodel: false, rtx: false } },
+  { id: 'normal', get name() { return t`標準`; }, get hint() { return t`平常用這個`; }, get set() { return { pass1: true, pass2: true, pass3: false, ...enlarge() }; } },
+  { id: 'fine', get name() { return t`精細`; }, get hint() { return t`多精修一次`; }, get set() { return { pass1: true, pass2: true, pass3: true, ...enlarge() }; } },
+  { id: 'huge', get name() { return t`超大`; }, get hint() { return t`精細再放大 2 倍`; }, set: { pass1: true, pass2: true, pass3: true, upmodel: true, ...RTX } },
 ];
 export const quality = () => QUALITY.find(q => Object.entries(q.set).every(([k, v]) => k === 'pass1' || S[k] === v))?.id || 'custom';
 
@@ -260,13 +262,13 @@ export function useModel(name) {
   const keys = ['model', 'clip', 'clip_type', 'vae', 'steps', 'cfg', 'sampler', 'scheduler'];
   const before = structuredClone(Object.fromEntries(keys.map(k => [k, S[k]])));
   const changes = { model: name };
-  let text = `已換成 ${model(name)?.label || name}`;
+  let text = t`已換成 ${model(name)?.label || name}`;
   if (D.notes[name]) {
     Object.assign(changes, D.notes[name]);
-    text += `，並套用這個模型記住的設定（${changes.steps} 步、CFG ${changes.cfg}）`;
+    text += t`，並套用這個模型記住的設定（${changes.steps} 步、CFG ${changes.cfg}）`;
   } else if (name === D.defaults.model || D.notes[before.model]) {   // the other model's own values do not stay behind
     for (const k of keys.slice(1)) changes[k] = D.defaults[k];
-    text += `，步數和 CFG 用作者預設（${changes.steps} 步、CFG ${changes.cfg}）`;
+    text += t`，步數和 CFG 用作者預設（${changes.steps} 步、CFG ${changes.cfg}）`;
   }
   set(changes);
   return { text, undo: () => { set(before); emit('redraw'); } };

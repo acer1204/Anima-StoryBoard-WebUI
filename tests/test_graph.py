@@ -1,4 +1,5 @@
 """python -m unittest discover -s tests"""
+import ast
 import asyncio
 import copy
 import importlib.util
@@ -344,6 +345,29 @@ class Checks(unittest.TestCase):
         self.assertEqual({w: r["shelf"] for w, r in zip(want, s.sort(want))}, want)
         self.assertEqual(s.one("Red_Eyes")["text"], "red eyes")
         self.assertEqual(s.one(""), {"text": "", "zh": "", "shelf": "其他"})
+
+    def test_english(self):
+        """Every Chinese sentence and category of the server has its English in en.js."""
+        english = json.loads((ROOT / "static/js/en.js").read_text(encoding="utf-8").removeprefix("export default ").rstrip().rstrip(";"))
+        han = re.compile("[\u4e00-\u9fff]")
+        found = set()
+        for name in ("app", "comfy", "catalog", "graph", "settings"):
+            tree = ast.parse((ROOT / f"darkarts/{name}.py").read_text(encoding="utf-8"))
+            skip = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}       # what the functions say about themselves
+            for node in ast.walk(tree):
+                if isinstance(node, ast.JoinedStr):
+                    skip |= {id(part) for part in node.values}
+                    text = "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+                    text = node.value
+                else:
+                    continue
+                if han.search(text):
+                    found.add(text)
+        self.assertEqual(found, set(english["server"]))
+        t, shelves = picker.load(ROOT / "darkarts", ROOT / "tagdata")
+        names = {s["name"] for s in shelves} | {g["name"] for s in shelves for g in s["groups"]} | {n for n in sorter.Sorter(shelves, t).order if n}
+        self.assertEqual(names, set(english["names"]))
 
     def test_sets(self):
         row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}

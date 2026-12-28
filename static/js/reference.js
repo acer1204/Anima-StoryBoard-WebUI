@@ -1,4 +1,5 @@
 // The page 參考: somebody else's picture, its prompt sorted like 自己選, so that single parts of it can be taken over. The pictures stay on the server.
+import { t, title, chinese } from './i18n.js';
 import { h, fill, icon, toast, fail, dialog, ask } from './ui.js';
 import { S, api, emit } from './state.js';
 import { tile, wall } from './gallery.js';
@@ -14,7 +15,7 @@ let all = false;                    // the list of all pictures instead of the o
 const bare = text => text.replaceAll('\\', '');
 
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('已複製'); } catch { toast('瀏覽器不讓網頁複製，請改用「加入」。'); }
+  try { await navigator.clipboard.writeText(text); toast(t`已複製`); } catch { toast(t`瀏覽器不讓網頁複製，請改用「加入」。`); }
 }
 
 const urlOf = id => `/api/reference/${id}`;
@@ -41,25 +42,25 @@ function clear() { store(); Object.assign(seen, EMPTY, { text: loose }); loose =
 
 async function take(files) {
   files = [...files].filter(f => f.type.startsWith('image/'));
-  if (!files.length) return toast('請放圖片檔。');
-  if (files.length > 1) toast(`正在存 ${files.length} 張…`);
+  if (!files.length) return toast(t`請放圖片檔。`);
+  if (files.length > 1) toast(t`正在存 ${files.length} 張…`);
   const began = typed;
   let last = null, added = 0, known = 0;
   for (const file of files) {
     try {
       last = await api(`/api/references?name=${encodeURIComponent(file.name)}`, { method: 'POST', raw: file });
       if (last.known) known += 1; else added += 1;
-    } catch (error) { toast(`${file.name}：${error.message}`); }
+    } catch (error) { toast(t`${file.name}：${error.message}`); }
   }
   if (!last) return;
-  if (files.length > 1 || known) toast(files.length === 1 ? '這張之前就存過了' : [added && `已存 ${added} 張`, known && `${known} 張之前就存過了`].filter(Boolean).join('，'));
+  if (files.length > 1 || known) toast(files.length === 1 ? t`這張之前就存過了` : [added && t`已存 ${added} 張`, known && t`${known} 張之前就存過了`].filter(Boolean).join(t`，`));
   while (typed !== began && document.activeElement?.matches('textarea,input')) await new Promise(r => setTimeout(r, 300));      // not in the middle of a word
   if (files.length === 1) { open(last, true); return; }
   all = true;
   redraw();
 }
 
-const tabs = () => h('div', { class: 'segments' }, [[false, '目前這張'], [true, '已存的圖']].map(([value, name]) => h('button', { type: 'button', 'aria-pressed': String(all === value), onclick: () => { store(); all = value; redraw(); } }, name)));
+const tabs = () => h('div', { class: 'segments' }, [[false, t`目前這張`], [true, t`已存的圖`]].map(([value, name]) => h('button', { type: 'button', 'aria-pressed': String(all === value), onclick: () => { store(); all = value; redraw(); } }, name)));
 const chooser = () => {
   const input = h('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', multiple: true, hidden: true, onchange: () => { take([...input.files]); input.value = ''; } });
   return input;
@@ -73,10 +74,10 @@ function dropping(root) {
 
 function saved() {
   const input = chooser();
-  const { grid, more, find, sizes } = wall({ url: '/api/references?', ready: () => line, empty: '還沒有參考圖。把圖片拖進來，或按「放圖片」。',
+  const { grid, more, find, sizes } = wall({ url: '/api/references?', ready: () => line, empty: t`還沒有參考圖。把圖片拖進來，或按「放圖片」。`,
     make: ref => tile({ id: ref.id, label: ref.name, src: urlOf(ref.id) + '?small', width: ref.width, height: ref.height, open: () => open(ref) }) });
   return dropping(h('div', { class: 'sheet', data: { view: 'all' } },
-    h('div', { class: 'bar' }, tabs(), find, h('span', { class: 'grow' }), sizes, input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), '放圖片')),
+    h('div', { class: 'bar' }, tabs(), find, h('span', { class: 'grow' }), sizes, input, h('button', { type: 'button', onclick: () => input.click() }, icon('image'), t`放圖片`)),
     grid, more));
 }
 
@@ -86,7 +87,7 @@ export function page(cleanup) {
   const picture = h('div', {});
   const note = h('p', { class: 'warn', role: 'status' });
   const input = chooser();
-  const box = h('textarea', { rows: 8, value: seen.text, placeholder: '也可以直接把網頁上的提示詞貼在這裡', onblur: store, oninput: () => { seen.text = box.value; clearTimeout(timer); timer = setTimeout(() => { sort(); store(); }, 400); drawNote(); } });
+  const box = h('textarea', { rows: 8, value: seen.text, placeholder: t`也可以直接把網頁上的提示詞貼在這裡`, onblur: store, oninput: () => { seen.text = box.value; clearTimeout(timer); timer = setTimeout(() => { sort(); store(); }, 400); drawNote(); } });
   const own = promptBox('prompt', { changed: () => draw() });
   let timer, turn = 0, rows = [], loras = [], hidden = 0;
 
@@ -94,23 +95,24 @@ export function page(cleanup) {
   function group(name, items, known) {
     const missing = items.filter(r => !has(known, r.text));
     return h('section', { class: 'shelf' },
-      h('div', { class: 'row' }, h('h3', { class: 'grow' }, name),
-        h('button', { type: 'button', class: 'link', id: `add ${name}`, disabled: !missing.length, onclick: () => own.write(missing.reduce((text, r) => add(text, written(r)), S.prompt)) }, '整組加入'),
-        h('button', { type: 'button', class: 'link', onclick: () => copy(items.map(written).join(', ')) }, '複製')),
+      h('div', { class: 'row' }, h('h3', { class: 'grow' }, title(name)),
+        h('button', { type: 'button', class: 'link', id: `add ${name}`, disabled: !missing.length, onclick: () => own.write(missing.reduce((text, r) => add(text, written(r)), S.prompt)) }, t`整組加入`),
+        h('button', { type: 'button', class: 'link', onclick: () => copy(items.map(written).join(', ')) }, t`複製`)),
       h('div', { class: 'chips' }, items.map(r => {
         const there = has(known, r.text);
-        return h('button', { type: 'button', class: 'chip word', id: `r ${r.text}`, 'aria-pressed': String(there), title: there ? '再點一下拿掉' : '點一下加進「想畫什麼」', onclick: () => own.write(there ? remove(S.prompt, r.text) : add(S.prompt, written(r))) },
-          h('span', {}, r.zh || bare(written(r))), r.zh && h('small', {}, bare(written(r))));
+        const zh = chinese(r.zh);
+        return h('button', { type: 'button', class: 'chip word', id: `r ${r.text}`, 'aria-pressed': String(there), title: there ? t`再點一下拿掉` : t`點一下加進「想畫什麼」`, onclick: () => own.write(there ? remove(S.prompt, r.text) : add(S.prompt, written(r))) },
+          h('span', {}, zh || bare(written(r))), zh && h('small', {}, bare(written(r))));
       })));
   }
   function draw() {
     const focus = document.activeElement?.id;
     const top = list.scrollTop, place = window.scrollY;
     const known = wordsIn(S.prompt);
-    fill(list, !rows.length && !hidden && !loras.length && h('p', { class: 'muted' }, '放一張圖，或貼上提示詞，這裡會照「自己選」的分類列出來。點一下就加進「想畫什麼」。'),
+    fill(list, !rows.length && !hidden && !loras.length && h('p', { class: 'muted' }, t`放一張圖，或貼上提示詞，這裡會照「自己選」的分類列出來。點一下就加進「想畫什麼」。`),
       order.map(name => [name, rows.filter(r => r.shelf === name)]).filter(([, items]) => items.length).map(([name, items]) => group(name, items, known)),
-      loras.length > 0 && h('p', { class: 'muted' }, `這張圖另外用了 LoRA：${loras.join('、')}。提示詞一樣，畫風也可能不同。`),
-      hidden > 0 && h('p', { class: 'muted' }, `有 ${hidden} 個成人或未成年相關的詞，這一頁不列出來。`));
+      loras.length > 0 && h('p', { class: 'muted' }, t`這張圖另外用了 LoRA：${loras.join(t`、`)}。提示詞一樣，畫風也可能不同。`),
+      hidden > 0 && h('p', { class: 'muted' }, t`有 ${hidden} 個成人或未成年相關的詞，這一頁不列出來。`));
     list.scrollTop = top;
     window.scrollTo(0, place);
     if (focus && document.activeElement === document.body) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -128,31 +130,31 @@ export function page(cleanup) {
       draw();
     } catch (error) { fail(error); }
   }
-  const drawNote = () => { note.textContent = seen.id && !seen.text.trim() ? '這張圖裡沒有附提示詞。網頁上看得到的話，複製後貼到下面，會和圖一起存。' : ''; };
+  const drawNote = () => { note.textContent = seen.id && !seen.text.trim() ? t`這張圖裡沒有附提示詞。網頁上看得到的話，複製後貼到下面，會和圖一起存。` : ''; };
   function drawPicture() {
     drawNote();
-    const link = (name, title, onclick) => h('button', { type: 'button', class: 'link', title, onclick }, name);
-    fill(picture, !seen.id ? h('button', { type: 'button', class: 'quiet', onclick: () => input.click() }, icon('image'), '放一張圖') : [
-      h('button', { type: 'button', class: 'shown', title: '看大圖', onclick: () => dialog(seen.name || '參考圖', h('div', { class: 'viewer-pic' }, h('img', { src: urlOf(seen.id), alt: '' })), { wide: true }) }, h('img', { src: urlOf(seen.id), alt: `參考圖 ${seen.name}` })),
-      h('div', { class: 'row' }, link('放另一張', '', () => input.click()), link('清空', '回到空白，圖還在「已存的圖」', clear), h('span', { class: 'grow' }), link('刪除', '從伺服器刪掉這張參考圖', erase))]);
+    const link = (name, hint, onclick) => h('button', { type: 'button', class: 'link', title: hint, onclick }, name);
+    fill(picture, !seen.id ? h('button', { type: 'button', class: 'quiet', onclick: () => input.click() }, icon('image'), t`放一張圖`) : [
+      h('button', { type: 'button', class: 'shown', title: t`看大圖`, onclick: () => dialog(seen.name || t`參考圖`, h('div', { class: 'viewer-pic' }, h('img', { src: urlOf(seen.id), alt: '' })), { wide: true }) }, h('img', { src: urlOf(seen.id), alt: t`參考圖 ${seen.name}` })),
+      h('div', { class: 'row' }, link(t`放另一張`, '', () => input.click()), link(t`清空`, t`回到空白，圖還在「已存的圖」`, clear), h('span', { class: 'grow' }), link(t`刪除`, t`從伺服器刪掉這張參考圖`, erase))]);
   }
   async function erase() {
     const { id } = seen;
-    if (!await ask('刪除參考圖', '要刪掉這張參考圖嗎？存在伺服器上的圖和提示詞都會刪掉，找不回來。', '刪除')) return;
+    if (!await ask(t`刪除參考圖`, t`要刪掉這張參考圖嗎？存在伺服器上的圖和提示詞都會刪掉，找不回來。`, t`刪除`)) return;
     try {
       await line;
       await api('/api/references/remove', { method: 'POST', body: { id } });
       if (seen.id === id) { Object.assign(seen, EMPTY, { text: loose }); loose = ''; }
       all = true;
       redraw();
-      toast('已刪除');
+      toast(t`已刪除`);
     } catch (error) { fail(error); }
   }
 
   cleanup(() => { clearTimeout(timer); store(); });
   const root = dropping(h('div', { class: 'sheet builder own reference', data: { view: 'one' } },
-  h('div', { class: 'builder-left' }, tabs(), input, picture, note, h('label', { class: 'field' }, h('span', {}, '這張圖的提示詞'), box), h('small', {}, '圖片會存在伺服器上，之後可以從「已存的圖」打開。', seen.id && seen.own ? '在這裡改字不會動到存下來的提示詞。' : '')),
-  list, h('aside', { class: 'result' }, own.el, h('small', {}, '和「生成」頁是同一段文字。'))));
+  h('div', { class: 'builder-left' }, tabs(), input, picture, note, h('label', { class: 'field' }, h('span', {}, t`這張圖的提示詞`), box), h('small', {}, t`圖片會存在伺服器上，之後可以從「已存的圖」打開。`, seen.id && seen.own ? t`在這裡改字不會動到存下來的提示詞。` : '')),
+  list, h('aside', { class: 'result' }, own.el, h('small', {}, t`和「生成」頁是同一段文字。`))));
   drawPicture();
   draw();
   if (seen.text) sort();

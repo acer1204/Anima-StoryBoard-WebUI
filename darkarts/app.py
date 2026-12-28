@@ -329,7 +329,7 @@ class App:
     async def order(self, body: dict[str, Any]) -> web.Response:
         await self.catalog.load()
         if self.catalog.missing:
-            raise Bad("ComfyUI 缺少節點包：" + "、".join(self.catalog.missing))
+            raise Bad(f"ComfyUI 缺少節點包：{'、'.join(self.catalog.missing)}")
         s = settings.clean(body.get("settings"), self.catalog.options)
         count = int(settings.number(body.get("count", 1), 1, 20, "張數"))
         image = s["image"]
@@ -425,7 +425,7 @@ class App:
         except Exception:       # whatever answers there: the page must open, or the address could not be corrected
             problem = "讀不懂 ComfyUI 的回應。請到「設定」頁檢查「ComfyUI 連線」。"
         if self.catalog.missing:
-            problem = "ComfyUI 缺少節點包：" + "、".join(self.catalog.missing)
+            problem = f"ComfyUI 缺少節點包：{'、'.join(self.catalog.missing)}"
         author, start = settings.defaults(self.catalog.options)
         return web.json_response({
             "version": VERSION, "connection": self.connection(self.own(request)), "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
@@ -697,10 +697,10 @@ class App:
         missing = sorted({pack for (node, pack), answer in zip(NEEDED.items(), nodes) if node not in (answer or {})})
         cards = data.get("devices") or [{}]
         card = re.sub(r"^\w+:\d+ | : \w+$", "", str(cards[0].get("name", "")))
-        text = "連得到：" + "，".join(t for t in (f"ComfyUI {data['system'].get('comfyui_version', '')}".strip(), card) if t)
+        found = "，".join(t for t in (f"ComfyUI {data['system'].get('comfyui_version', '')}".strip(), card) if t)
         if missing:
-            return {"ok": True, "missing": True, "text": f"{text}。但缺少節點包，還不能生成：{'、'.join(missing)}"}
-        return {"ok": True, "text": f"{text}。需要的節點包都有。"}
+            return {"ok": True, "missing": True, "text": f"連得到：{found}。但缺少節點包，還不能生成：{'、'.join(missing)}"}
+        return {"ok": True, "text": f"連得到：{found}。需要的節點包都有。"}
 
     async def test_connection(self, request: web.Request) -> web.Response:
         url = self.comfy.url

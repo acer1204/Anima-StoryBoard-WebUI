@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.window = { addEventListener() {} };
+globalThis.document = { documentElement: {} };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const { S, D, apply, applyPicture, load, set } = await import('../static/js/state.js');
 

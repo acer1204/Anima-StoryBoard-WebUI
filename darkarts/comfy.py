@@ -43,7 +43,8 @@ def explain(body: Any) -> str:
             lines.append(f"{node.get('class_type', '')}：{error.get('message', '')} {error.get('details', '')}".strip())
     if not lines:
         lines.append((body.get("error") or {}).get("message", "") if isinstance(body.get("error"), dict) else str(body.get("error", "")))
-    return "ComfyUI 不接受這次的設定：" + "；".join(dict.fromkeys(l for l in lines if l))[:600]
+    reasons = "；".join(dict.fromkeys(l for l in lines if l))
+    return f"ComfyUI 不接受這次的設定：{reasons[:600]}"
 
 
 class Comfy:

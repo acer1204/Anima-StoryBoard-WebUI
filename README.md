@@ -2,7 +2,7 @@
 
 **繁體中文**｜[English](README.en.md)
 
-用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」，畫 Anima 模型的圖。介面是繁體中文。
+用簡單的網頁操作 ComfyUI 工作流「DaSiWa DarkArts C-TI2I-33」，畫 Anima 模型的圖。介面有繁體中文和英文，右上角隨時切換。
 
 ![生成頁](docs/images/generate.jpg)
 
@@ -101,7 +101,7 @@ ComfyUI 的位址只能在執行本程式的那台電腦上改（用 `127.0.0.1`
 
 ```
 .venv\Scripts\python -m unittest discover -s tests
-node --test tests/words.test.mjs tests/picture.test.mjs
+node --test tests/words.test.mjs tests/picture.test.mjs tests/language.test.mjs
 ```
 
 ## 授權

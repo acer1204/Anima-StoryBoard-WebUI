@@ -1,14 +1,15 @@
 // Suggestions under a prompt box while typing, in English or Chinese. Used by every textarea with data-tags.
+import { t, lang, chinese } from './i18n.js';
 import { h, fill } from './ui.js';
-import { api } from './state.js';
+import { api, on } from './state.js';
 
 const KEY = 'darkarts.tags';
 export const wanted = () => localStorage.getItem(KEY) !== '0';
 export const want = on => { localStorage.setItem(KEY, on ? '1' : '0'); close(); };
 
-const KIND = { '-1': '一次全加', 1: '畫師', 3: '作品', 4: '角色' };
+const KIND = { '-1': () => t`一次全加`, 1: () => t`畫師`, 3: () => t`作品`, 4: () => t`角色`, 5: () => t`畫質` };
 const BREAK = /[,，、;；\n]/;
-const list = h('div', { class: 'suggest', role: 'listbox', id: 'suggest', 'aria-label': '標籤建議' });
+const list = h('div', { class: 'suggest', role: 'listbox', id: 'suggest' });
 let box = null, found = null, at = -1, turn = 0, timer;
 
 // What is being written: from the last comma to the cursor, without brackets in front.
@@ -52,7 +53,7 @@ function mark(i, scroll) {
   if (scroll) list.children[i]?.scrollIntoView({ block: 'nearest' });
 }
 
-const number = n => n >= 1e4 ? `${Math.round(n / 1e4)} 萬` : n >= 1000 ? `${(n / 1000).toFixed(1)} 千` : String(n);
+const number = n => lang() === 'en' ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n) : n >= 1e4 ? `${Math.round(n / 1e4)} 萬` : n >= 1000 ? `${(n / 1000).toFixed(1)} 千` : String(n);
 
 async function look() {
   const now = box && document.activeElement === box && part();
@@ -64,9 +65,10 @@ async function look() {
   if (!answer.rows.length) return close();
   found = { ...answer, start: now.end - answer.used, end: now.end, bracket: now.bracket };
   fill(list, ...answer.rows.map((r, i) => h('div', { class: 'tag-row', role: 'option', id: `suggest-${i}`, onpointerdown: e => e.preventDefault(), onclick: () => take(i) },
-    h('b', {}, r.text.replaceAll('\\', '')), h('span', {}, r.zh), r.only && h('small', { class: 'only', title: 'Danbooru 沒有這個標籤，Anima 不一定認得' }, '只在 Gelbooru'), h('small', {}, KIND[r.kind] || (r.kind === 5 ? '畫質' : number(r.count))))));
+    h('b', {}, r.text.replaceAll('\\', '')), h('span', {}, chinese(r.zh)), r.only && h('small', { class: 'only', title: t`Danbooru 沒有這個標籤，Anima 不一定認得` }, t`只在 Gelbooru`), h('small', {}, KIND[r.kind]?.() || number(r.count)))));
   (box.closest('dialog') || document.body).append(list);      // only inside an open dialog it is on top
   list.scrollTop = 0;
+  list.setAttribute('aria-label', t`標籤建議`);
   box.setAttribute('aria-expanded', 'true');
   mark(answer.whole ? 0 : -1);        // in a sentence Enter stays a new line until a word is chosen
   place();
@@ -110,6 +112,7 @@ document.addEventListener('keydown', e => {
   e.stopPropagation();
 }, true);
 document.addEventListener('focusout', e => { if (e.target === box) close(); });
+on('lang', close);
 document.addEventListener('pointerdown', e => { if (found && e.target === box) close(); });
 document.addEventListener('scroll', e => { if (e.target !== list) place(); }, true);
 window.addEventListener('resize', place);

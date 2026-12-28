@@ -1,4 +1,5 @@
 // The page 選詞: click words together. A click puts the word into the prompt itself, a second click takes it out again.
+import { t, title, lang } from './i18n.js';
 import { h, fill, fail } from './ui.js';
 import { S, api } from './state.js';
 import { promptBox } from './chips.js';
@@ -30,12 +31,12 @@ function prepare(all) {
 
 export function page() {
   const root = h('div', { class: 'sheet builder own' });
-  const nav = h('nav', { class: 'cats', 'aria-label': '分類' });
+  const nav = h('nav', { class: 'cats', 'aria-label': t`分類` });
   const list = h('div', { class: 'subjects' });
   const sides = h('div', { class: 'segments' });
   const place = h('div', {});
-  const NAMES = { prompt: '想畫什麼', negative: '不要的內容' };
-  const makeBox = () => promptBox(side, { label: NAMES[side], placeholder: '點中間的詞，或在這裡打字', changed: () => drawAll() });
+  const NAMES = { prompt: t`想畫什麼`, negative: t`不要的內容` };
+  const makeBox = () => promptBox(side, { label: NAMES[side], placeholder: t`點中間的詞，或在這裡打字`, changed: () => drawAll() });
   let box = makeBox();
   let known = new Set();
 
@@ -53,28 +54,29 @@ export function page() {
     change(now === text ? S[side] : swap(rest.reduce(remove, S[side]), now, text));
   }
 
-  function chip(item, id, label = item.zh) {
+  function chip(item, id) {
     const now = inside(item);
-    return h('button', { type: 'button', class: 'chip word', id, 'aria-pressed': String(now.length > 0), title: item.loose ? '一般的描述，不是標籤，效果比較不固定' : item.also || '', onclick: () => press(item) }, h('span', {}, label), h('small', {}, english(now[0] || item.text)));
+    return h('button', { type: 'button', class: 'chip word', id, 'aria-pressed': String(now.length > 0), title: item.loose ? t`一般的描述，不是標籤，效果比較不固定` : lang() === 'zh' && item.also || '', onclick: () => press(item) }, lang() === 'zh' ? [h('span', {}, item.zh), h('small', {}, english(now[0] || item.text))] : h('span', {}, english(now[0] || item.text)));
   }
 
+  const name = item => lang() === 'zh' ? item.zh : english(item.text);
   function looks(item, id) {
     const now = inside(item);
-    const one = (label, text, name) => h('button', { type: 'button', class: 'look', id: `${id} ${name}`, 'aria-pressed': String(now.includes(text)), title: english(text), onclick: () => wear(item, text) },
-      COLOURS[name] && h('i', { style: `background:${COLOURS[name]}` }), label);
-    return h('div', { class: 'looks', role: 'group', 'aria-label': `${item.zh}的顏色和花樣` }, h('b', {}, item.zh), one('不指定', item.text, 'none'), item.looks.map(([label, text, name]) => one(label, text, name)));
+    const one = (label, text, colour) => h('button', { type: 'button', class: 'look', id: `${id} ${colour}`, 'aria-pressed': String(now.includes(text)), title: english(text), onclick: () => wear(item, text) },
+      COLOURS[colour] && h('i', { style: `background:${COLOURS[colour]}` }), label);
+    return h('div', { class: 'looks', role: 'group', 'aria-label': t`${name(item)}的顏色和花樣` }, h('b', {}, name(item)), one(t`不指定`, item.text, 'none'), item.looks.map(([label, text, colour]) => one(lang() === 'zh' ? label : colour.replaceAll('_', ' '), text, colour)));
   }
 
-  function group(g, key, name) {
+  function group(g, key, heading) {
     const total = g.items.length;
     const limit = total <= FEW + 6 ? total : more.get(key) || FEW;
     const next = total - limit <= STEP + 50 ? total : limit + STEP;
     const items = [...g.items.filter(x => front.has(x.text)), ...g.items.filter(x => !front.has(x.text))];
     const shown = items.filter((x, i) => i < limit || inside(x).length);
-    return h('section', { class: 'shelf' }, h('h3', {}, name),
+    return h('section', { class: 'shelf' }, h('h3', {}, heading),
       h('div', { class: 'chips' }, shown.map(x => [chip(x, `w ${key} ${x.text}`), x.looks && inside(x).length > 0 && looks(x, `l ${key} ${x.text}`)]),
-        limit < total && h('button', { type: 'button', class: 'chip rest', id: `m ${key}`, onclick: () => { more.set(key, next); drawList(); } }, next === total ? `看全部 ${total} 個` : `再看 ${STEP} 個（共 ${total} 個）`),
-        limit > FEW && total > FEW + 6 && h('button', { type: 'button', class: 'chip rest', id: `c ${key}`, onclick: () => { more.delete(key); drawList(); } }, '收起')));
+        limit < total && h('button', { type: 'button', class: 'chip rest', id: `m ${key}`, onclick: () => { more.set(key, next); drawList(); } }, next === total ? t`看全部 ${total} 個` : t`再看 ${STEP} 個（共 ${total} 個）`),
+        limit > FEW && total > FEW + 6 && h('button', { type: 'button', class: 'chip rest', id: `c ${key}`, onclick: () => { more.delete(key); drawList(); } }, t`收起`)));
   }
 
   function openAdult(yes) {
@@ -83,7 +85,7 @@ export function page() {
     drawList();
     if (!search) list.scrollTop = 0;      // in a search the words appear where the button was
   }
-  const closed = text => h('div', { class: 'shut' }, h('p', {}, text), h('button', { type: 'button', id: 'adult', onclick: () => openAdult(true) }, '展開'));
+  const closed = text => h('div', { class: 'shut' }, h('p', {}, text), h('button', { type: 'button', id: 'adult', onclick: () => openAdult(true) }, t`展開`));
 
   function results() {
     const q = squeeze(search);
@@ -99,18 +101,18 @@ export function page() {
       const same = x => squeeze(x.zh) === q || squeeze(english(x.text)) === q;
       items.sort((a, b) => same(b) - same(a));
       if (s.adult && !adultOpen) hidden += items.length;
-      else if (items.length) (same(items[0]) ? first : out).push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
+      else if (items.length) (same(items[0]) ? first : out).push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? title(s.name) : t`${title(s.name)}：${title(g.name)}`));
     }
     out.unshift(...first);
-    if (hidden) return [...out, closed(`「成人」分類裡還有 ${hidden} 個，展開後才會列出。`)];
-    return out.length ? out : [h('p', { class: 'muted' }, '這裡沒有。在右邊的框裡打字，可以找全部的標籤。')];
+    if (hidden) return [...out, closed(t`「成人」分類裡還有 ${hidden} 個，展開後才會列出。`)];
+    return out.length ? out : [h('p', { class: 'muted' }, t`這裡沒有。在右邊的框裡打字，可以找全部的標籤。`)];
   }
 
   function drawNav() {
     const left = nav.scrollLeft;        // on a phone the categories are one long line
     fill(nav, shelves.map((s, i) => {
       const n = s.groups.reduce((sum, g) => sum + g.items.filter(x => inside(x).length).length, 0);
-      return h('button', { type: 'button', 'aria-pressed': String(!search && i === open), onclick: () => { open = i; search = ''; sortFront(); find.value = ''; drawNav(); drawList(); list.scrollTop = 0; } }, h('span', {}, s.name), n > 0 && h('b', {}, n));
+      return h('button', { type: 'button', 'aria-pressed': String(!search && i === open), onclick: () => { open = i; search = ''; sortFront(); find.value = ''; drawNav(); drawList(); list.scrollTop = 0; } }, h('span', {}, title(s.name)), n > 0 && h('b', {}, n));
     }));
     nav.scrollLeft = left;
   }
@@ -119,9 +121,9 @@ export function page() {
     const top = list.scrollTop;
     const page = window.scrollY;
     const s = shelves[open];
-    fill(list, search ? results() : s.adult && !adultOpen ? closed('這裡是裸露和性行為的詞，未滿 18 歲請勿展開。') : [
-      s.adult && h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip', id: 'adult', onclick: () => openAdult(false) }, '收起成人分類')),
-      s.groups.map(g => group(g, `${s.name} ${g.name}`, g.name))]);
+    fill(list, search ? results() : s.adult && !adultOpen ? closed(t`這裡是裸露和性行為的詞，未滿 18 歲請勿展開。`) : [
+      s.adult && h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip', id: 'adult', onclick: () => openAdult(false) }, t`收起成人分類`)),
+      s.groups.map(g => group(g, `${s.name} ${g.name}`, title(g.name)))]);
     list.scrollTop = top;
     window.scrollTo(0, page);
     if (focus && !root.contains(document.activeElement)) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -139,9 +141,9 @@ export function page() {
     drawList();
   }
 
-  const find = h('input', { type: 'search', placeholder: '搜尋，例如：白襯衫', 'aria-label': '搜尋', value: search, oninput: () => { search = find.value.trim(); drawNav(); drawList(); list.scrollTop = 0; } });
+  const find = h('input', { type: 'search', placeholder: t`搜尋，例如：白襯衫`, 'aria-label': t`搜尋`, value: search, oninput: () => { search = find.value.trim(); drawNav(); drawList(); list.scrollTop = 0; } });
   root.append(h('div', { class: 'builder-left' }, find, nav), list,
-    h('aside', { class: 'result' }, sides, place, h('small', {}, '和「生成」頁是同一段文字，兩邊都可以改。')));
+    h('aside', { class: 'result' }, sides, place, h('small', {}, t`和「生成」頁是同一段文字，兩邊都可以改。`)));
   drawSides();
   (async () => {
     try {
