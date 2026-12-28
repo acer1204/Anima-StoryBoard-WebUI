@@ -45,6 +45,19 @@ export function apply(settings, first = false) {
   save();
 }
 
+// What a picture brings along: only what the page 生成 shows. Everything on the page 設定 is the user's own and stays.
+const OF_PICTURE = ['model', 'prompt', 'negative', 'loras', 'aspect', 'swap', 'image', 'image_size', 'i2i', 'i2i_strength', 'from_image', 'pass1', 'builder', 'seed'];
+const UNKNOWN = ['model', 'aspect', 'swap', 'i2i_strength'];      // another program's picture only has words and perhaps a seed
+const DRAWING = ['steps', 'cfg', 'sampler', 'scheduler', 'resolution', 'pass2', 'pass3', 'refine', 'refine_scale', 'upmodel', 'rtx', 'clip', 'vae'];
+export function applyPicture(job, seed_mode) {
+  const s = job.settings;
+  const text = job.origin === 'text';
+  const taken = Object.fromEntries(OF_PICTURE.filter(k => k in s && !(text && UNKNOWN.includes(k))).map(k => [k, s[k]]));
+  if (text && !Number(s.seed)) { delete taken.seed; seed_mode = 'random'; }
+  apply({ ...S, ...taken, seed_mode, builder: { ...s.builder, fresh: false } });
+  return { other: !text && DRAWING.some(k => k in s && s[k] !== S[k]) };       // other: the same seed will not give quite the same picture
+}
+
 // A file that was moved to another folder is found again by its name.
 const tail = name => name.split(/[\\/]/).pop().toLowerCase();
 const moved = (name, files) => files.includes(name) ? name : files.find(f => tail(f) === tail(name)) || name;

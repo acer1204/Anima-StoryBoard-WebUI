@@ -43,7 +43,7 @@ export function page() {
       h('div', { class: 'two' }, select('文字編碼器', S.clip, o.clip || [], v => set({ clip: v })), select('編碼器類型', S.clip_type, o.clip_type || [], v => set({ clip_type: v })), select('VAE', S.vae, o.vae || [], v => set({ vae: v }))),
       toggle('ComfyKitchen 加速', S.attention, v => set({ attention: v })),
       h('div', { class: 'row wrap' }, h('button', { type: 'button', onclick: () => remember(Object.fromEntries(NOTE.map(k => [k, S[k]]))) }, noted ? '更新這個模型記住的設定' : '記住這個模型的步數、CFG 和檔案'), noted && h('button', { type: 'button', onclick: () => remember(null) }, '忘記'))),
-    card('存檔', '圖片裡會包含完整設定，可以匯入圖庫，也可以直接拖進 ComfyUI。',
+    card('存檔', '圖片裡會記錄當時的設定，可以直接拖進 ComfyUI。在圖庫帶入一張圖時，只帶「生成」頁的內容，這一頁不會被改。',
       toggle('自動存到圖庫', S.autosave, v => set({ autosave: v }), '關掉的話，生成後自己按「存到圖庫」'),
       h('div', { class: 'two' }, select('格式', S.format, o.format || [], v => set({ format: v })),
         h('label', { class: 'field' }, h('span', {}, '檔名格式'), h('input', { type: 'text', value: S.prefix, onchange: e => set({ prefix: e.target.value.trim() || D.defaults.prefix }) }), h('small', {}, '在 ComfyUI 的 output 裡面'))),

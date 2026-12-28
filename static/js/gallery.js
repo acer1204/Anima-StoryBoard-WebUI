@@ -1,6 +1,6 @@
 // Finished pictures.
 import { h, fill, icon, dialog, ask, toast, fail } from './ui.js';
-import { S, api, apply, live, emit, on } from './state.js';
+import { S, api, apply, applyPicture, live, emit, on } from './state.js';
 
 export const imageUrl = (job, index) => `/api/image/${job.id}/${index}`;
 export const thumbUrl = (job, index) => `/api/thumb/${job.id}/${index}?2`;      // 2: since v1.09.00 they are equally high, not older ones from the browser's store
@@ -55,7 +55,7 @@ export function show(job) {
       const { useImage } = await import('./generate.js');
       const old = structuredClone(S);
       // The words must be those of this picture: with other ones, two pictures get mixed.
-      if (job.origin !== 'none') apply({ ...s, seed_mode: 'random', builder: { ...s.builder, fresh: false } });
+      if (job.origin !== 'none') applyPicture(job, 'random');
       useImage(answer, mode);
       d.close();
       location.hash = '#generate';
@@ -71,7 +71,7 @@ export function show(job) {
     h('div', { class: 'viewer-side' }, roles,
       !job.kept && h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary grow', onclick: async () => { if (await keep(job)) d.close(); } }, icon('mark'), '存到圖庫')),
       h('div', { class: 'row wrap' }, save,
-        job.origin !== 'none' && h('button', { type: 'button', class: job.kept ? 'primary' : '', onclick: () => { const old = structuredClone(S); apply({ ...s, seed_mode: 'fixed', builder: { ...s.builder, fresh: false } }); d.close(); location.hash = '#generate'; emit('redraw'); toast(full ? '已套用這張圖的全部設定和種子' : '已套用讀得到的提示詞和數值，其他用作者預設', { label: '復原', run: () => { apply(old); emit('redraw'); } }); } }, '用這張的設定'),
+        job.origin !== 'none' && h('button', { type: 'button', class: job.kept ? 'primary' : '', onclick: () => { const old = structuredClone(S); const { other } = applyPicture(job, 'fixed'); d.close(); location.hash = '#generate'; emit('redraw'); toast(full ? `已帶入這張的「生成」內容和種子，「設定」頁沒有動${other ? '。兩邊設定不同，畫出來不會完全一樣' : ''}` : '已帶入讀得到的提示詞，LoRA 已清空，「設定」頁沒有動', { label: '復原', run: () => { apply(old); emit('redraw'); } }); } }, '帶入這張'),
         h('button', { type: 'button', onclick: use('redraw') }, '照著重畫'), h('button', { type: 'button', onclick: use('refine') }, '再精修放大')),
       !full && h('p', { class: 'muted' }, job.origin === 'text' ? '這張不是用這個工作流做的，只讀到提示詞和幾個數值。' : '這個檔案裡沒有生成設定。'),
       h('h3', {}, '提示詞'), h('p', { class: 'text' }, job.positive || '—'), job.negative && [h('h3', {}, '不要的內容'), h('p', { class: 'text' }, job.negative)],
