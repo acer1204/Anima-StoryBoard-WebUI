@@ -15,6 +15,8 @@ A simple web page for the ComfyUI workflow "DaSiWa DarkArts C-TI2I-33", made for
 - **Gallery**: you decide which pictures to keep. Loading a picture only brings back what is on the Generate page (prompt, LoRAs, model, aspect ratio, seed); your settings are never changed.
 - All 64 combinations of the workflow's switches were compared with what ComfyUI itself sends.
 
+New here? Start with [Installation](#installation).
+
 ## Screenshots
 
 | Words | Gallery |
@@ -27,48 +29,155 @@ A simple web page for the ComfyUI workflow "DaSiWa DarkArts C-TI2I-33", made for
 
 All pictures shown are examples made with this program.
 
-## Requirements
+## Installation
+
+Do these five steps once. After that, just start ComfyUI and double-click `start.bat`.
+
+### 1. Before you start
 
 | Item | Notes |
 |---|---|
-| Windows, NVIDIA RTX card | Needed if you choose RTX upscaling |
-| Python 3.11 or newer | Tick "Add python.exe to PATH" during installation |
-| A recent ComfyUI | Make sure it starts properly first |
-| [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | Required. Developed with 0.4.35 |
-| [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | Required |
-| [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | Optional. Provides preview pictures and trigger words |
+| Windows, NVIDIA card | An RTX card is recommended. Without one, use the default model Screen-chanTV and do not choose the quality **Huge** |
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | A recent version. Make sure it starts properly first. Developed with 0.49.0 |
+| [Python](https://www.python.org/downloads/) 3.11 or newer | Use the small link below the big button, "Or get the standalone installer for Python 3.x", and tick "Add python.exe to PATH" during installation |
+| [Git](https://git-scm.com/downloads) | For downloading the node packs |
 
-### Model files
+### 2. Install the custom nodes
 
-| File | Folder in ComfyUI | Source |
+| Node pack | Needed? | Used for |
 |---|---|---|
-| An Anima model | `models/diffusion_models/anima` | Default: [Screen-chanTV Merge](https://civitai.com/models/2087823). The workflow author's own: [DaSiWa Anima](https://civitai.com/models/2627349) |
-| `qwen_3_06b_base.safetensors` | `models/text_encoders/anima` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
-| `qwen_image_vae.safetensors` | `models/vae` | [circlestone-labs/Anima](https://huggingface.co/circlestone-labs/Anima) |
-| `2x-AnimeSharpV4_RCAN.safetensors` (default upscaler; RTX is used without it) | `models/upscale_models` | [Kim2091/2x-AnimeSharpV4](https://huggingface.co/Kim2091/2x-AnimeSharpV4) |
-| BAS5 (optional, the default anime style LoRA) | `models/loras/Anima` | [Better Anime Screencap](https://civitai.com/models/2724509) |
+| [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | Required | Prompt, LoRAs, size, upscaling, saving |
+| [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | Required | Speed settings of the model |
+| [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | Recommended | Preview pictures, names and trigger words of LoRAs |
 
-Other folders work too, as files are found by name. Only Anima files are listed: LoRA Manager's label decides; without a label, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
+They all go into the `custom_nodes` folder of ComfyUI. Open a command prompt and paste these lines. In the first one keep `cd /d` and replace only the path with your own `custom_nodes` folder:
 
-Without Screen-chanTV, the defaults switch to the workflow author's model and values. Without BAS5, no LoRA is added.
+```bat
+cd /d C:\ComfyUI_windows_portable\ComfyUI\custom_nodes
+git clone https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes
+git -C ComfyUI-DaSiWa-Nodes checkout e026e5cef850
+git clone https://github.com/kijai/ComfyUI-KJNodes
+git clone https://github.com/willmiao/ComfyUI-Lora-Manager
+```
 
-## Getting started
+The third line switches to 0.4.35, the version this program was tested with. Newer versions have not been tested.
 
-1. Start ComfyUI.
-2. Double-click `start.bat`. The browser opens `http://127.0.0.1:9991`. The first start creates the program's own Python environment (`.venv`); ComfyUI's is not touched.
-3. Open the page **Settings**. In the first box, **ComfyUI connection**, enter the address of ComfyUI (usually `http://127.0.0.1:8188`), press **Test**, then **Save**. You only need to do this once.
+Then install the packages they need. For the portable version of ComfyUI, in the same window:
+
+```bat
+..\..\python_embeded\python.exe -m pip install nvidia-vfx --extra-index-url https://pypi.nvidia.com
+..\..\python_embeded\python.exe -m pip install -r ComfyUI-DaSiWa-Nodes\requirements.txt
+..\..\python_embeded\python.exe -m pip install -r ComfyUI-KJNodes\requirements.txt
+..\..\python_embeded\python.exe -m pip install -r ComfyUI-Lora-Manager\requirements.txt
+```
+
+The first line is NVIDIA's package for RTX upscaling. Installing it first keeps the second line from stopping with the error `Cannot import 'wheel_stub.buildapi'`.
+
+For other installations, replace `..\..\python_embeded\python.exe` with the Python that ComfyUI uses.
+
+KJNodes and LoRA Manager can also be installed by name with ComfyUI Manager. Restart ComfyUI afterwards.
+
+### 3. Download the models
+
+**Anima model: one is enough, or install them all.** Folder: `models/diffusion_models/anima`. A new ComfyUI has no `anima` folder, so create it yourself; the same goes for `text_encoders/anima` and `loras/Anima` below.
+
+| Model | File | Settings recommended by its author |
+|---|---|---|
+| [Screen-chanTV Merge v2.0](https://civitai.red/models/2087823?modelVersionId=3338156)<br>**The default here** (30 steps, CFG 5) | `Screen-chanTV_merge_Anima-v2.0.safetensors`<br>4.2 GB | 15–30 steps or more, CFG 3–7<br>`euler_ancestral`, or `dpmpp_2m` + `karras` |
+| [DaSiWa Obsidian Archives v2](https://civitai.red/models/2627349?modelVersionId=3036240)<br>By the author of the workflow | `DaSiWa-ANIMA-ObsidianArchives-v2_int8_row-wise_convrot_runtime.safetensors`<br>2.2 GB (choose int8 on the page) | 40–50 steps, CFG 4–6<br>`er_sde` + `simple`, or `euler` + `linear_quadratic` |
+| [WAI-ANIMA v1.0](https://civitai.red/models/2544636?modelVersionId=2983680) | `waiANIMA_v10Base10.safetensors` (shown as `WAI-ANIMA1.safetensors` on Civitai; it is the same file)<br>4.2 GB | 20–30 steps, CFG 4–5<br>`euler_ancestral` + `normal` |
+
+Civitai may ask you to sign in before downloading.
+
+**Files shared by all three:**
+
+| File | Needed? | Folder | Size |
+|---|---|---|---|
+| [`qwen_3_06b_base.safetensors`](https://huggingface.co/circlestone-labs/Anima/blob/main/split_files/text_encoders/qwen_3_06b_base.safetensors) (text encoder) | Required | `models/text_encoders/anima` | 1.2 GB |
+| [`qwen_image_vae.safetensors`](https://huggingface.co/circlestone-labs/Anima/blob/main/split_files/vae/qwen_image_vae.safetensors) (VAE) | Required | `models/vae` | 254 MB |
+| [`2x-AnimeSharpV4_RCAN.safetensors`](https://huggingface.co/Kim2091/2x-AnimeSharpV4/blob/main/2x-AnimeSharpV4_RCAN.safetensors) (upscaler) | Recommended. RTX upscaling is used without it | `models/upscale_models` | 31 MB |
+| [`BAS5.safetensors`](https://civitai.red/models/2724509?modelVersionId=3480899) (anime style LoRA, Better Anime Screencap v5) | Optional. Goes with the defaults for Screen-chanTV | `models/loras/Anima` | 139 MB |
+
+What it looks like when everything is in place:
+
+```
+ComfyUI
+├─ custom_nodes
+│  ├─ ComfyUI-DaSiWa-Nodes
+│  ├─ ComfyUI-KJNodes
+│  └─ ComfyUI-Lora-Manager
+└─ models
+   ├─ diffusion_models\anima   at least one of the three models above
+   ├─ text_encoders\anima      qwen_3_06b_base.safetensors
+   ├─ vae                      qwen_image_vae.safetensors
+   ├─ upscale_models           2x-AnimeSharpV4_RCAN.safetensors
+   └─ loras\Anima              BAS5.safetensors and your other Anima LoRAs
+```
+
+- Other subfolders work too, as files are found by name. So please do not rename them.
+- Only Anima models and LoRAs are listed: LoRA Manager's label decides; without a label, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
+- Without Screen-chanTV, the defaults are those of the workflow author: DaSiWa model, 40 steps, CFG 3.5, RTX upscaling, no LoRA. If WAI-ANIMA is your only model, choose it once at the top of the Generate page.
+- The recommended settings in the table are not filled in for you. Set steps, CFG and sampler under Settings and press **Remember steps, CFG and files for this model**; from then on they are applied whenever you choose that model.
+- Choosing a model without remembered settings usually leaves steps and CFG as they are. They change to the workflow author's 40 steps and CFG 3.5 in two cases: the new model is DaSiWa, or the one before it had remembered settings.
+
+### 4. Start
+
+1. Start ComfyUI. There is no need to open the workflow in it; this program sends it by itself.
+2. [Download this program](https://github.com/acer1204/Anima-StoryBoard-WebUI/archive/refs/heads/main.zip), unpack it and double-click `start.bat`. The browser opens `http://127.0.0.1:9991`.
+
+The first start creates the program's own Python environment (`.venv`); ComfyUI's is not touched. Close the black window to stop the program.
 
 The page starts in the language of your browser. The link at the top right changes it; every browser remembers its own choice.
 
-The address is stored as `comfy_url` in `config.json`, which is not part of git. If ComfyUI runs on another computer, start it there with `--listen`.
+### 5. Enter the address of ComfyUI
 
-Close the black window to stop the program.
+**It is a web address, not a folder.** ComfyUI takes care of models, LoRAs and saved pictures, so this program does not need to know where it is installed.
+
+![ComfyUI connection on the Settings page](docs/images/en/connection.jpg)
+
+1. Open the page **Settings**. **ComfyUI connection** is at the top.
+2. Enter the address you normally open ComfyUI with in your browser:
+
+   | ComfyUI | Usually |
+   |---|---|
+   | Portable or manual installation | `http://127.0.0.1:8188` |
+   | Desktop version (Comfy Desktop) | `http://127.0.0.1:8188` (the old Desktop app: `http://127.0.0.1:8000`) |
+   | On another computer | `http://its-IP-address:8188`; start it there with `--listen` |
+
+   If that does not connect, or you changed the port, look for the address after "To see the GUI go to:" in the black window of ComfyUI. The Desktop version shows the port on its own page.
+3. Press **Test** and look at the answer:
+
+   | Answer | What to do |
+   |---|---|
+   | All needed node packs are there | Ready. Press **Save** |
+   | Node packs are missing | Install them as described under "2. Install the custom nodes", then restart ComfyUI |
+   | Cannot connect | Check that ComfyUI is running and that address and port are right |
+
+You only need to do this once. The address is stored in `config.json` in the folder of this program. You can also write it there yourself and restart:
+
+```json
+{ "comfy_url": "http://127.0.0.1:8188" }
+```
+
+The address can only be changed on the computer that runs this program (opened as `127.0.0.1` or `localhost`), so that nobody else can point it somewhere else.
+
+## Using it from other devices
 
 **There is no password.** By default only this computer can open the page. If you let other devices in, everybody who can reach it can see pictures, generate and delete. Only do that on a network you trust.
 
-To let them in, add `host` (`0.0.0.0`) and `allowed_hosts` (the IP address or domain name the other devices use) to `config.json`, following `config.example.json`, and restart. Behind a reverse proxy, only `allowed_hosts` is needed.
+To let them in, add `host` and `allowed_hosts` to `config.json` and restart:
 
-The ComfyUI address can only be changed on the computer that runs this program (opened as `127.0.0.1` or `localhost`), not from other devices or through a reverse proxy, so that nobody else can point it somewhere else. The proxy must send `X-Forwarded-For`, as Caddy does; nginx needs it added by hand.
+```json
+{
+  "comfy_url": "http://127.0.0.1:8188",
+  "host": "0.0.0.0",
+  "allowed_hosts": ["192.168.1.20"]
+}
+```
+
+`allowed_hosts` is what the other devices type into their browser: the IP address or domain name of **this computer**, without `http://` and port. Keep the square brackets, and keep your own `comfy_url`.
+
+Behind a reverse proxy, only `allowed_hosts` is needed. The proxy must send `X-Forwarded-For`, as Caddy does; nginx needs it added by hand.
 
 ## The six pages
 
