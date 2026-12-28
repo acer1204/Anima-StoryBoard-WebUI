@@ -1,6 +1,7 @@
 """Reads the settings back out of a picture file: made here, on ComfyUI's canvas, or by another program."""
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import re
@@ -14,6 +15,15 @@ FORMATS = {"PNG": ("png", "image/png"), "WEBP": ("webp", "image/webp"), "JPEG": 
 MAX_PIXELS = 120_000_000
 
 
+def unicode_text(value: bytes) -> str:
+    """EXIF does not say which byte comes first, and programs differ: the reading with more plain letters is the right one."""
+    if b"\0" not in value[:64] and not any(value[i:i + 1] == b"\0" for i in range(64, len(value))):
+        with contextlib.suppress(UnicodeDecodeError):
+            return value.decode("utf-8")
+    both = [value.decode(kind, "replace") for kind in ("utf-16-be", "utf-16-le")]
+    return max(both, key=lambda text: sum(" " <= c <= "~" for c in text)).lstrip("\ufeff")
+
+
 def tags(im: Image.Image) -> dict[str, str]:
     """All texts in the file by name; WebP keeps them as "name:{json}" in EXIF, PNG as text fields."""
     out = {k: v for k, v in im.info.items() if isinstance(v, str)}
@@ -21,7 +31,7 @@ def tags(im: Image.Image) -> dict[str, str]:
     values = [*exif.items(), *exif.get_ifd(0x8769).items()]
     for tag, value in values:
         if isinstance(value, bytes):
-            value = value[8:].decode("utf-16" if value[:7] == b"UNICODE" and b"\0" in value[8:40] else "utf-8", "replace")
+            value = unicode_text(value[8:]) if value[:7] == b"UNICODE" else value[8:].decode("utf-8", "replace")
         if not isinstance(value, str):
             continue
         match = re.match(r"(\w{1,40}):\s*(?=[{\[])", value)
@@ -121,8 +131,44 @@ def from_prompt(p: dict[str, Any]) -> dict[str, Any] | None:
     return raw
 
 
+def from_nodes(p: dict[str, Any], side: str) -> str:
+    """The words in somebody else's ComfyUI workflow: from the sampler's input back to the boxes with text."""
+    def back(link: Any, seen: set[str]) -> list[str]:
+        node = p.get(str(link[0])) if isinstance(link, list) and link else None
+        if not isinstance(node, dict) or str(link[0]) in seen:
+            return []
+        seen.add(str(link[0]))
+        out: list[str] = []
+        for name, value in (node.get("inputs") or {}).items() if isinstance(node.get("inputs"), dict) else ():
+            if isinstance(value, list):
+                if name not in ("model", "vae", "image", "latent", "latent_image", "samples", "pixels", "mask", "positive", "negative") or name == side:
+                    out += back(value, seen)
+            elif isinstance(value, str) and re.search(r"text|prompt|string|value|positive|negative", name, re.I) and re.search(r"[^\W\d]{3}", value):
+                other = "negative" if side == "positive" else "positive"
+                if other not in name.lower() and not re.search(r"\.(safetensors|gguf|pt|pth|ckpt)$", value.strip()):
+                    out.append(value.strip())
+        return out
+
+    for node in p.values():
+        inputs = node.get("inputs") if isinstance(node, dict) else None
+        if isinstance(inputs, dict) and isinstance(inputs.get("positive"), list) and isinstance(inputs.get("negative"), list):
+            words = list(dict.fromkeys(back(inputs[side], set())))
+            if words:
+                return settings.text(", ".join(w.rstrip(", ") for w in words))
+    return ""
+
+
 def from_parameters(text: str) -> dict[str, Any]:
-    """The common text format: prompt, "Negative prompt:", then "Steps: 20, Sampler: …"."""
+    """The common text format: prompt, "Negative prompt:", then "Steps: 20, Sampler: …". Civitai's own generator can also write JSON."""
+    if text.lstrip().startswith("{"):
+        whole = loads(text)
+        facts = loads(whole.get("extraMetadata")) if isinstance(whole, dict) and isinstance(whole.get("extraMetadata"), str) else whole
+        if isinstance(facts, dict) and isinstance(facts.get("prompt"), str):
+            negative = facts.get("negativePrompt")
+            return {"prompt": facts["prompt"].strip(), "negative": negative.strip() if isinstance(negative, str) else "", "steps": facts.get("steps"),
+                    "cfg": facts.get("cfgScale"), "seed": str(facts.get("seed") or "").strip() or None}
+        if isinstance(whole, dict):         # some other data, not words
+            return {"prompt": (from_nodes(whole, "positive")), "negative": from_nodes(whole, "negative"), "steps": None, "cfg": None, "seed": None}
     head, mark, tail = text.partition("\nSteps:")
     if not mark and text.startswith("Steps:"):
         head, tail = "", text[6:]
@@ -156,6 +202,9 @@ def read(data: bytes) -> dict[str, Any]:
         out["negative"] = settings.text(own.get("negative")) or out["negative"]
     elif isinstance(prompt, dict):
         raw = from_prompt(prompt)
+        if raw is None and not text:
+            plain = {"prompt": from_nodes(prompt, "positive"), "negative": from_nodes(prompt, "negative")}
+            text = plain["prompt"]
     if raw is not None:
         out["found"] = "all"
     elif text:

@@ -2,8 +2,7 @@
 import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
 import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, useModel, usedSet } from './state.js';
 import { chooser, passButtons, picture } from './lora.js';
-import { words } from './builder.js';
-import { goOwn, goRandom } from './picker.js';
+import { promptBox } from './chips.js';
 import { show, keep, imageUrl, thumbUrl } from './gallery.js';
 
 let count = 1;
@@ -103,12 +102,23 @@ function shapes() {
   }), h('button', { type: 'button', disabled: locked || S.aspect === '1:1 - Square', title: '直式和橫式對調', onclick: () => { set({ swap: !S.swap }); emit('redraw'); } }, icon('turn'), S.swap ? '橫式' : '直式'));
 }
 
+const words = () => api('/api/words', { method: 'POST', body: { prompt: S.prompt, negative: S.negative, loras: S.loras, builder: S.builder } });
+
+// Older pictures can bring words from the author's word list along (up to v1.06.00 there was a page for them).
+function dropRandom() {
+  const old = structuredClone(S.builder.state);
+  for (const item of Object.values(S.builder.state)) item.enabled = false;
+  save();
+  emit('redraw');
+  toast('已拿掉舊圖帶進來的隨機詞', { label: '復原', run: () => { S.builder.state = old; save(); emit('redraw'); } });
+}
+
 async function preview() {
   try {
     const w = await words();
     const part = (title, text) => [h('h3', {}, title), h('p', { class: 'text' }, text || '—')];
     dialog('實際會送出的文字', [...part('提示詞', w.final_positive), ...part('不要的內容', w.final_negative),
-      h('p', { class: 'muted' }, '順序是：LoRA 觸發詞、你寫的（含自己選的詞）、隨機靈感。程式沒有另外加字。', picked() && S.builder.fresh ? '「每張圖都重新抽」開著，所以隨機抽的字每張會不同。' : '')]);
+      h('p', { class: 'muted' }, '順序是：LoRA 觸發詞、你寫的。程式沒有另外加字。', picked() ? '最後面是舊圖帶進來的隨機詞。' : '')]);
   } catch (error) { fail(error); }
 }
 
@@ -154,10 +164,10 @@ export function page(cleanup) {
   panel.append(
     h('div', { class: 'scroll' },
       h('button', { type: 'button', class: 'pick', onclick: chooseModel }, h('small', {}, '模型'), h('span', {}, m?.label || S.model), icon('down')),
-      h('label', { class: 'field' }, h('span', {}, '想畫什麼'), h('textarea', { data: { tags: '' }, rows: 6, value: S.prompt, placeholder: '打中文或英文，會列出標籤給你選。例如打「微笑」或「smi」', oninput: e => set({ prompt: e.target.value }) })),
+      promptBox('prompt', { placeholder: '打中文或英文，會列出標籤給你選。例如打「微笑」或「smi」' }).el,
       h('div', { class: 'row tools' },
-        h('button', { type: 'button', class: 'chip', onclick: () => { goOwn(); location.hash = '#words'; } }, '選詞'),
-        picked() > 0 && h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: '會接在你寫的後面', onclick: () => { goRandom(); location.hash = '#words'; } }, `隨機靈感 ${picked()} 項`),
+        h('button', { type: 'button', class: 'chip', onclick: () => { location.hash = '#words'; } }, '選詞'),
+        picked() > 0 && h('button', { type: 'button', class: 'chip', 'aria-pressed': 'true', title: '這張設定來自舊圖，會接在你寫的後面。點一下拿掉', onclick: dropRandom }, `舊圖的隨機詞 ${picked()} 項`, icon('close')),
         h('button', { type: 'button', class: 'chip', onclick: preview }, '看實際送出的字')),
       h('details', { open: !!S.negative, class: 'plain' }, h('summary', {}, '不要的內容'), h('textarea', { data: { tags: '' }, rows: 2, value: S.negative, 'aria-label': '不要的內容', placeholder: '例如：blurry, text, watermark', oninput: e => set({ negative: e.target.value }) })),
       h('div', { class: 'block' }, h('div', { class: 'row' }, h('span', { class: 'title grow' }, 'LoRA'), h('button', { type: 'button', class: 'chip', title: '整組帶入 LoRA 和提示詞', 'aria-pressed': String(!!usedSet()), onclick: () => chooser(fn => on('redraw', fn), 'menu') }, D.sets.find(s => s.id === usedSet()?.id)?.name || '我的選單'), h('button', { type: 'button', class: 'chip', onclick: () => chooser(fn => on('redraw', fn), 'files') }, icon('plus'), '加入')), S.loras.map(loraRow)),

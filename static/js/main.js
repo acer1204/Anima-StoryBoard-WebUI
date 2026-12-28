@@ -4,10 +4,11 @@ import * as generate from './generate.js';
 import * as picker from './picker.js';
 import * as lora from './lora.js';
 import * as gallery from './gallery.js';
+import * as reference from './reference.js';
 import * as settings from './settings.js';
 import './complete.js';
 
-const PAGES = { generate: ['生成', generate], words: ['選詞', picker], lora: ['LoRA', lora], gallery: ['圖庫', gallery], settings: ['設定', settings] };
+const PAGES = { generate: ['生成', generate], words: ['選詞', picker], lora: ['LoRA', lora], gallery: ['圖庫', gallery], reference: ['參考', reference], settings: ['設定', settings] };
 let cleanups = [];
 let current = '';
 
@@ -37,7 +38,7 @@ function status() {
 const busy = () => document.activeElement?.matches('textarea,input') || document.querySelector('dialog');
 let owed = false;       // a redraw that would have disturbed the user is made up for later
 const redraw = () => { if (busy()) owed = true; else { owed = false; emit('redraw'); } };
-const news = () => { if (current !== 'gallery' && current !== 'words') redraw(); };     // these two show nothing of the lists, and would lose their place
+const news = () => { if (!['gallery', 'words', 'reference'].includes(current)) redraw(); };     // these show nothing of the lists, and would lose their place
 addEventListener('focusout', () => setTimeout(() => { if (owed) redraw(); }, 150));
 async function reload(then = redraw) { try { await load(false); status(); then(); } catch { /* the next connection tries again */ } }
 let dead = false;

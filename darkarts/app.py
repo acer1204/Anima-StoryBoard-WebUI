@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 from PIL import Image, ImageOps
 
-from . import ROOT, VERSION, builder, graph, picker, reader, settings
+from . import ROOT, VERSION, builder, graph, picker, reader, settings, sorter
 from .catalog import Catalog
 from .comfy import Comfy, ComfyError
 from .settings import Bad
@@ -70,7 +70,9 @@ class App:
         self.config = config
         self.store = Store(data)
         self.tags = Tags(HERE / "tags_zh.csv", ROOT / "tagdata" / "danbooru_2025-09-01_pt20-ia-dd.csv", ROOT / "tagdata" / "gelbooru-09-09-2025.csv", picker.adult(HERE / "picker.csv"))
-        self.shelves = json.dumps(picker.shelves(HERE / "picker.csv", HERE / "tags_zh.csv", self.tags.renamed), ensure_ascii=False)
+        shelves = picker.shelves(HERE / "picker.csv", HERE / "tags_zh.csv", self.tags.renamed)
+        self.shelves = json.dumps(shelves, ensure_ascii=False)
+        self.sorter = sorter.Sorter(shelves, self.tags)
         self.comfy = Comfy(config["comfy_url"], self.on_event)
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()
@@ -604,8 +606,26 @@ class App:
     async def suggest(self, request: web.Request) -> web.Response:
         return web.json_response(self.tags.find(request.query.get("q", "")[-200:]))
 
+    async def sort(self, request: web.Request) -> web.Response:
+        """Shelf and Chinese name for the words of a prompt."""
+        words = (await request.json())["words"]
+        if not isinstance(words, list) or not all(isinstance(w, str) for w in words):
+            raise ValueError
+        return web.json_response({"rows": self.sorter.sort(w[:2000] for w in words[:1000]), "order": self.sorter.order})
+
+    async def look(self, request: web.Request) -> web.Response:
+        """The words inside a picture file. The picture is only read, nothing of it is kept."""
+        data = await request.read()
+        try:
+            info = await asyncio.to_thread(reader.read, data)
+        except Exception:
+            raise Bad("這個檔案不是可以讀的 PNG、WebP 或 JPG 圖片。") from None
+        return web.json_response({"prompt": info["positive"]})
+
     async def picker(self, _: web.Request) -> web.Response:
-        return web.json_response(text=self.shelves)
+        response = web.json_response(text=self.shelves)
+        response.enable_compression()        # a few megabytes
+        return response
 
     async def index(self, _: web.Request) -> web.Response:
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8").replace("{{v}}", VERSION)
@@ -646,6 +666,7 @@ class App:
         app.add_routes([
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
             web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest), web.get("/api/picker", self.picker),
+            web.post("/api/sort", self.sort), web.post("/api/look", self.look),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),
             web.post("/api/menu", self.save_menu), web.post("/api/sets", self.save_sets), web.post("/api/presets", self.save_presets), web.put("/api/model-notes", self.save_notes),
             web.post("/api/upload", self.upload), web.get("/api/input", self.input_image), web.get("/api/preview", self.preview),

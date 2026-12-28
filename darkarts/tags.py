@@ -92,7 +92,14 @@ class Tags:
                 self.words.setdefault(name, row)
                 if row[0] not in adult or name in CLEAR:
                     self.parts.setdefault(name, row)
+        self.other: dict[str, str] = {}         # another spelling: the name used here
+        for row in self.rows:
+            for name in row[3]:
+                self.other.setdefault(name, row[0])
         self.find = lru_cache(maxsize=2000)(self._find)
+
+    def alias(self, name: str) -> str:
+        return self.other.get(name, "")
 
     def _english(self, q: str, sentence: int = 0) -> list[tuple]:
         """`sentence`: the last 1 or 2 words of a sentence, where only good matches help."""

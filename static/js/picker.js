@@ -1,10 +1,9 @@
 // The page 選詞: click words together. A click puts the word into the prompt itself, a second click takes it out again.
-import { h, fill, icon, fail } from './ui.js';
-import { S, api, set, picked } from './state.js';
-import { wordsIn, has, add, remove, swap } from './words-text.js';
-import * as random from './builder.js';
+import { h, fill, fail } from './ui.js';
+import { S, api } from './state.js';
+import { promptBox } from './chips.js';
+import { wordsIn, form, add, remove, swap } from './words-text.js';
 
-const KEY = 'darkarts.words';       // which of the two ways was used last
 const ADULT = 'darkarts.adult';     // '1': the category 成人 stays open in this browser
 const FEW = 30;                     // so many words of a group are shown at first
 const COLOURS = { black: '#222', white: '#fff', grey: '#8b8b8b', red: '#d3342f', pink: '#f29bbb', orange: '#ee8a2c', yellow: '#f3d447', green: '#46a24f', aqua: '#5fd4d6', blue: '#3b6fd8', purple: '#8a52c4', brown: '#7d5236',
@@ -14,42 +13,36 @@ let adultOpen = (() => { try { return localStorage.getItem(ADULT) === '1'; } cat
 let open = 0;
 let search = '';
 let side = 'prompt';
-const whole = new Set();            // groups that are shown completely
+const STEP = 200;                   // and so many more with each click
+const more = new Map();             // group: how many of its words are shown
 
-const way = () => { try { return localStorage.getItem(KEY) === 'random' ? 'random' : 'own'; } catch { return 'own'; } };
-const go = to => { try { localStorage.setItem(KEY, to); } catch { /* private window */ } };
-export const goRandom = () => go('random');
-export const goOwn = () => go('own');
-
-export function page() {
-  const root = h('div', { class: 'words' });
-  const draw = () => {
-    const now = way();
-    const tabs = h('div', { class: 'segments ways' }, [['own', '自己選'], ['random', `隨機靈感${now === 'own' && picked() ? `（${picked()} 項）` : ''}`]].map(([id, title]) => h('button', { type: 'button', 'aria-pressed': String(now === id), onclick: () => { go(id); draw(); } }, title)));
-    root.replaceChildren(now === 'random' ? random.page(tabs) : own(tabs));
-  };
-  draw();
-  return root;
-}
-
+const english = text => text.replaceAll('\\', '');
 const squeeze = text => text.toLowerCase().replaceAll('_', ' ').replace(/[\s色的]/g, '');
 
-function own(tabs) {
+// 40,000 words: what is compared again and again is made only once.
+function prepare(all) {
+  for (const s of all) for (const g of s.groups) for (const x of g.items) {
+    x.forms = [x.text, ...(x.looks || []).map(l => l[1])].map(text => [form(text), text]);
+    x.find = squeeze(`${x.zh} ${x.also || ''} ${english(x.text)}`);
+  }
+  return all;
+}
+
+export function page() {
   const root = h('div', { class: 'sheet builder own' });
   const nav = h('nav', { class: 'cats', 'aria-label': '分類' });
   const list = h('div', { class: 'subjects' });
-  const chosen = h('div', { class: 'chips' });
-  const title = h('h3', { class: 'grow' }, '提示詞');
-  const back = h('button', { type: 'button', disabled: true, onclick: () => { if (!before) return; set(before); before = null; drawAll(true); } }, icon('again'), '復原');
-  const box = h('textarea', { data: { tags: '' }, rows: 7, oninput: () => { before = null; set({ [side]: box.value }); drawAll(); } });
   const sides = h('div', { class: 'segments' });
-  let before = null;
+  const place = h('div', {});
+  const NAMES = { prompt: '想畫什麼', negative: '不要的內容' };
+  const makeBox = () => promptBox(side, { label: NAMES[side], placeholder: '點中間的詞，或在這裡打字', changed: () => drawAll() });
+  let box = makeBox();
   let known = new Set();
 
-  const change = text => { before = { [side]: S[side] }; set({ [side]: text }); drawAll(true); };
-  const forms = item => [item.text, ...(item.looks || []).map(l => l[1])];
-  const inside = item => forms(item).filter(t => has(known, t));
-  const all = () => shelves.flatMap(s => s.groups.flatMap(g => g.items));
+  let front = new Set();        // words that were there when the list was made stand first; one that is clicked stays where it is
+  const inside = item => item.forms.filter(f => known.has(f[0])).map(f => f[1]);
+  const change = text => { clicked = true; box.write(text); clicked = false; };
+  let clicked = false;
 
   function press(item) {
     const there = inside(item);
@@ -59,7 +52,6 @@ function own(tabs) {
     const [now, ...rest] = inside(item);
     change(now === text ? S[side] : swap(rest.reduce(remove, S[side]), now, text));
   }
-  const english = text => text.replaceAll('\\', '');
 
   function chip(item, id, label = item.zh) {
     const now = inside(item);
@@ -74,11 +66,15 @@ function own(tabs) {
   }
 
   function group(g, key, name) {
-    const full = whole.has(key) || g.items.length <= FEW + 6;
-    const shown = full ? g.items : g.items.filter((x, i) => i < FEW || inside(x).length);
+    const total = g.items.length;
+    const limit = total <= FEW + 6 ? total : more.get(key) || FEW;
+    const next = total - limit <= STEP + 50 ? total : limit + STEP;
+    const items = [...g.items.filter(x => front.has(x.text)), ...g.items.filter(x => !front.has(x.text))];
+    const shown = items.filter((x, i) => i < limit || inside(x).length);
     return h('section', { class: 'shelf' }, h('h3', {}, name),
       h('div', { class: 'chips' }, shown.map(x => [chip(x, `w ${key} ${x.text}`), x.looks && inside(x).length > 0 && looks(x, `l ${key} ${x.text}`)]),
-        g.items.length > FEW + 6 && h('button', { type: 'button', class: 'chip rest', id: `m ${key}`, onclick: () => { full ? whole.delete(key) : whole.add(key); drawList(); } }, full ? '收起' : `看全部 ${g.items.length} 個`)));
+        limit < total && h('button', { type: 'button', class: 'chip rest', id: `m ${key}`, onclick: () => { more.set(key, next); drawList(); } }, next === total ? `看全部 ${total} 個` : `再看 ${STEP} 個（共 ${total} 個）`),
+        limit > FEW && total > FEW + 6 && h('button', { type: 'button', class: 'chip rest', id: `c ${key}`, onclick: () => { more.delete(key); drawList(); } }, '收起')));
   }
 
   function openAdult(yes) {
@@ -96,8 +92,8 @@ function own(tabs) {
     for (const s of shelves) for (const g of s.groups) {
       const items = [];
       for (const x of g.items) {
-        if (squeeze(`${x.zh} ${x.also} ${english(x.text)}`).includes(q)) items.push(x);
-        for (const [label, text] of x.looks || []) if (squeeze(label + x.zh) === q || (q.length > 2 && squeeze(english(text)) === q)) items.push({ text, zh: label + x.zh, also: '' });
+        if (x.find.includes(q)) items.push(x);
+        for (const [label, text] of x.looks || []) if (squeeze(label + x.zh) === q || (q.length > 2 && squeeze(english(text)) === q)) items.push({ text, zh: label + x.zh, also: '', forms: [[form(text), text]] });
       }
       if (s.adult && !adultOpen) hidden += items.length;
       else if (items.length) out.push(group({ items }, `s ${s.name} ${g.name}`, s.name === g.name ? s.name : `${s.name}：${g.name}`));
@@ -110,7 +106,7 @@ function own(tabs) {
     const left = nav.scrollLeft;        // on a phone the categories are one long line
     fill(nav, shelves.map((s, i) => {
       const n = s.groups.reduce((sum, g) => sum + g.items.filter(x => inside(x).length).length, 0);
-      return h('button', { type: 'button', 'aria-pressed': String(!search && i === open), onclick: () => { open = i; search = ''; find.value = ''; drawNav(); drawList(); list.scrollTop = 0; } }, h('span', {}, s.name), n > 0 && h('b', {}, n));
+      return h('button', { type: 'button', 'aria-pressed': String(!search && i === open), onclick: () => { open = i; search = ''; sortFront(); find.value = ''; drawNav(); drawList(); list.scrollTop = 0; } }, h('span', {}, s.name), n > 0 && h('b', {}, n));
     }));
     nav.scrollLeft = left;
   }
@@ -126,30 +122,27 @@ function own(tabs) {
     window.scrollTo(0, page);
     if (focus && !root.contains(document.activeElement)) document.getElementById(focus)?.focus({ preventScroll: true });
   }
-  function drawText(write) {
-    const here = all().map(x => [x, inside(x)]).filter(([, t]) => t.length);
-    if (write) box.value = S[side];
-    const name = side === 'prompt' ? '想畫什麼' : '不要的內容';
-    box.setAttribute('aria-label', name);
-    back.disabled = !before;
-    fill(sides, [['prompt', '想畫什麼'], ['negative', '不要的內容']].map(([id, text]) => h('button', { type: 'button', 'aria-pressed': String(side === id), onclick: () => { side = id; before = null; drawAll(true); } }, text)));
-    fill(chosen, here.length ? here.map(([x, t]) => h('button', { type: 'button', class: 'chip', title: `拿掉 ${english(t[0])}`, onclick: () => press(x) }, (x.looks?.find(l => l[1] === t[0])?.[0] || '') + x.zh, icon('close'))) : h('small', {}, '點中間的詞就會加進來，可以選很多個。'));
+  const sortFront = () => { front = new Set(shelves[open].groups.flatMap(g => g.items).filter(x => inside(x).length).map(x => x.text)); };
+  function drawSides() {
+    fill(sides, Object.entries(NAMES).map(([id, text]) => h('button', { type: 'button', 'aria-pressed': String(side === id), onclick: () => { side = id; box = makeBox(); drawSides(); drawAll(); } }, text)));
+    fill(place, box.el);
   }
-  function drawAll(write) {
+  function drawAll() {
     if (!shelves) return;
     known = wordsIn(S[side]);
+    if (!clicked) sortFront();
     drawNav();
     drawList();
-    drawText(write);
   }
 
   const find = h('input', { type: 'search', placeholder: '搜尋，例如：白襯衫', 'aria-label': '搜尋', value: search, oninput: () => { search = find.value.trim(); drawNav(); drawList(); list.scrollTop = 0; } });
-  root.append(h('div', { class: 'builder-left' }, tabs, find, nav), list,
-    h('aside', { class: 'result' }, sides, h('div', { class: 'row' }, title, back), box, h('h3', {}, '已選，點一下拿掉'), chosen, h('small', {}, '和「生成」頁是同一段文字，兩邊都可以改。')));
+  root.append(h('div', { class: 'builder-left' }, find, nav), list,
+    h('aside', { class: 'result' }, sides, place, h('small', {}, '和「生成」頁是同一段文字，兩邊都可以改。')));
+  drawSides();
   (async () => {
     try {
-      shelves ||= await api('/api/picker');
-      drawAll(true);
+      shelves ||= prepare(await api('/api/picker'));
+      drawAll();
     } catch (error) { fill(list, h('p', { class: 'muted' }, error.message)); fail(error); }
   })();
   return root;

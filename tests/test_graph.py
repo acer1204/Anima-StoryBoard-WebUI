@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from darkarts import builder, catalog, graph, picker, reader, settings  # noqa: E402
+from darkarts import builder, catalog, graph, picker, reader, settings, sorter  # noqa: E402
 from darkarts.tags import Tags  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -279,6 +279,38 @@ class Checks(unittest.TestCase):
             self.assertFalse(found & adult, q)
         self.assertEqual(t.find("戴著小胸針的女孩")["rows"][0]["text"], "brooch, 1girl")
         self.assertEqual([t.find(q)["rows"][0]["text"] for q in ("騎乘位", "三人行", "做愛", "裸體的女人")], ["cowgirl position", "threesome", "sex", "nude, 1girl"])
+
+    def test_words_of_other_programs(self):
+        """Civitai's JPGs hold UTF-16 with either byte first; its own generator writes JSON; ComfyUI pictures hold only the workflow."""
+        import io
+        from PIL import Image
+        text = "1girl, 夜空\nNegative prompt: blurry\nSteps: 20, CFG scale: 5, Seed: 7"
+        for kind in ("utf-16-be", "utf-16-le"):
+            exif = Image.Exif()
+            exif.get_ifd(0x8769)[0x9286] = b"UNICODE\0" + text.encode(kind)
+            file = io.BytesIO()
+            Image.new("RGB", (8, 8)).save(file, "JPEG", exif=exif)
+            got = reader.read(file.getvalue())
+            self.assertEqual((got["positive"], got["negative"], got["settings"]["steps"]), ("1girl, 夜空", "blurry", 20), kind)
+        self.assertEqual(reader.unicode_text("微笑".encode("utf-8")), "微笑")
+        inside = json.dumps({"prompt": "smile, night", "negativePrompt": "text", "steps": 30, "cfgScale": 6, "seed": 5})
+        self.assertEqual(reader.from_parameters(json.dumps({"1": {"class_type": "x"}, "extraMetadata": inside}))["prompt"], "smile, night")
+        nodes = {"1": {"inputs": {"positive": ["2", 0], "negative": ["3", 0], "model": ["9", 0]}}, "2": {"inputs": {"text": ["4", 0], "clip": ["9", 0]}}, "3": {"inputs": {"text": "bad hands"}},
+                 "4": {"inputs": {"string_a": "a red car", "string_b": ["4", 0]}}, "9": {"inputs": {"text": "model.safetensors"}}}
+        self.assertEqual((reader.from_nodes(nodes, "positive"), reader.from_nodes(nodes, "negative")), ("a red car", "bad hands"))
+        for odd in ({}, {"1": None}, {"1": {"inputs": {"positive": [], "negative": []}}}, {"1": {"inputs": {"positive": ["1", 0], "negative": ["1", 0]}}}):
+            self.assertEqual(reader.from_nodes(odd, "positive"), "")
+
+    def test_sorter(self):
+        data, here = ROOT / "tagdata", ROOT / "darkarts"
+        t = Tags(here / "tags_zh.csv", next(data.glob("danbooru*.csv")), next(data.glob("gelbooru*.csv")), picker.adult(here / "picker.csv"))
+        s = sorter.Sorter(picker.shelves(here / "picker.csv", here / "tags_zh.csv", t.renamed), t)
+        want = {"long hair": "頭髮", "Red_Eyes": "眼睛", "smile.": "表情", "white shirt": "上衣", "black fur-trimmed vest": "上衣", "from below": "鏡頭", "blue sky": "場景", "golden rim light": "光線與特效",
+                "masterpiece": "畫質", "score_9": "畫質", "year 2025": "畫質", "hatsune miku": "角色與作品", "@somebody": "畫師", "maomao \\(kusuriya no hitorigoto\\)": "角色與作品",
+                "She walks through a park with her dog": "其他", "clockwork": "其他", "nude": "", "loli": "", "a nude statue": ""}
+        self.assertEqual({w: r["shelf"] for w, r in zip(want, s.sort(want))}, want)
+        self.assertEqual(s.one("Red_Eyes")["text"], "red eyes")
+        self.assertEqual(s.one(""), {"text": "", "zh": "", "shelf": "其他"})
 
     def test_sets(self):
         row = {"lora": "A\\b.safetensors", "name": "B", "weight": 0.8, "trigger": "b", "passes": [True, True, False]}

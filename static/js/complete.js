@@ -40,7 +40,8 @@ function place() {
   const bottom = view ? view.height + view.offsetTop : innerHeight;
   const below = bottom - r.bottom - 10, above = r.top - 10 - (view?.offsetTop || 0);
   const up = below < 180 && above > below;
-  Object.assign(list.style, { left: `${r.left}px`, width: `${r.width}px`, maxHeight: `${Math.max(110, Math.min(360, up ? above : below))}px`,
+  const width = Math.min(Math.max(r.width, 340), innerWidth - 16);        // the box for one more word can be small
+  Object.assign(list.style, { left: `${Math.max(8, Math.min(r.left, innerWidth - width - 8))}px`, width: `${width}px`, maxHeight: `${Math.max(110, Math.min(360, up ? above : below))}px`,
     top: up ? 'auto' : `${Math.min(r.bottom + 4, bottom - 114)}px`, bottom: up ? `${innerHeight - r.top + 4}px` : 'auto' });
 }
 
