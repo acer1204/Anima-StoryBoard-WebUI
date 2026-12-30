@@ -76,6 +76,24 @@ class SameAsComfyUI(unittest.TestCase):
         self.assertEqual(nodes[884]["widgets_values"][0], 2**63 + 7)
         self.assertEqual(json.loads(nodes[884]["widgets_values"][1])["last_seed"], str(2**63 + 7))
 
+    def test_checkpoints_folder(self):
+        """Only the node that loads the model is another one, for the run as well as in the workflow inside the picture."""
+        inner = lambda w: {n["id"]: n for g in w["definitions"]["subgraphs"] for n in g["nodes"]}
+        for attention in (True, False):
+            s = base(model="Anima\\x.safetensors", attention=attention)
+            want, got = graph.build(s, 5, "a.png"), graph.build(s, 5, "a.png", True)
+            old, new = graph.workflow(s, want), graph.workflow(s, got)
+            node = got.pop("290:488")
+            self.assertEqual((node["class_type"], node["inputs"]), ("CheckpointLoaderSimple", {"ckpt_name": "Anima\\x.safetensors"}))
+            self.assertEqual(want.pop("290:488")["class_type"], "UNETLoader")
+            self.assertEqual(got, want)
+            a, b = inner(old), inner(new)
+            self.assertEqual([i for i in a if a[i] != b[i]], [488])
+            self.assertEqual((b[488]["type"], b[488]["widgets_values"], [i["name"] for i in b[488]["inputs"]]), ("CheckpointLoaderSimple", ["Anima\\x.safetensors"], ["ckpt_name"]))
+            self.assertEqual((b[488]["inputs"][0]["link"], b[488]["outputs"][0]), (a[488]["inputs"][0]["link"], a[488]["outputs"][0]))
+            self.assertEqual((new["nodes"], new["links"]), (old["nodes"], old["links"]))
+            self.assertEqual(graph.workflow(s, graph.build(s, 5, "a.png")), old)       # nothing of it stays for the next picture
+
 
 @unittest.skipUnless(NODE.exists(), "node pack not here")
 class SameAsPromptBuilder(unittest.TestCase):
@@ -102,10 +120,11 @@ class ReadBack(unittest.TestCase):
                             "i2i": True, "i2i_strength": 0.55, "image": "darkarts/x.png", "seed": "123456789012345", "keep_steps": True,
                             "loras": [{"lora": "A\\b.safetensors", "weight": 0.7, "passes": [True, False, True]}],
                             "builder": {"state": {"Scene/Weather/wildcards": {"enabled": True, "weight": 1.1}}, "seed": 7, "reroll": 2, "fresh": False}}, Checks.OPTIONS)
-        back = reader.loose(reader.from_prompt(graph.build(s, int(s["seed"]), s["image"])))
-        for key in s:
-            if key not in ("loras", "image_size", "seed_mode", "keep_steps", "autosave"):
-                self.assertEqual(back[key], s[key], key)
+        for checkpoint in (False, True):
+            back = reader.loose(reader.from_prompt(graph.build(s, int(s["seed"]), s["image"], checkpoint)))
+            for key in s:
+                if key not in ("loras", "image_size", "seed_mode", "keep_steps", "autosave"):
+                    self.assertEqual(back[key], s[key], key)
         self.assertEqual([(r["lora"], r["weight"], r["passes"]) for r in back["loras"]], [("A\\b.safetensors", 0.7, [True, False, True])])
         self.assertEqual(reader.loose(s) | {"seed_mode": 0}, s | {"seed_mode": 0})
 
@@ -153,6 +172,7 @@ class OnlyAnima(unittest.TestCase):
             async def get(self, path, seconds=30):
                 if path.startswith("/object_info/"):
                     names = {"UNETLoader": ("unet_name", ["krea2\\k.safetensors", "anima\\a.safetensors", "x\\animated.safetensors", "misc\\b.safetensors"]),
+                             "CheckpointLoaderSimple": ("ckpt_name", ["anima\\a.safetensors", "Anima\\style\\fly.safetensors", "animagine-xl.safetensors", "misc\\b.safetensors", "misc\\d.safetensors", "sam3.safetensors"]),
                              "LoraLoader": ("lora_name", ["Anima\\l.safetensors", "MiniMax H3\\NSFW_ANIME.safetensors", "misc\\c.safetensors", "Anima\\wrong.safetensors", "link\\c.safetensors"]),
                              "CLIPLoader": ("clip_name", ["anima\\qwen_3_06b_base.safetensors", "qwen_3_8b.safetensors", "umt5.safetensors"]),
                              "VAELoader": ("vae_name", ["flux2-vae.safetensors", "qwen_image_vae.safetensors"])}
@@ -167,7 +187,8 @@ class OnlyAnima(unittest.TestCase):
                 def card(folder, name, base, **more):
                     return {"id": name, "folder": folder, "file_name": name + ".safetensors", "name": name, "title": name, "base_model": base, "root_index": 0,
                             "trigger_words": [], "nsfw_level": 0, "preview": None} | more
-                rows = {"diffusion_models": [[card("misc", "b", "Anima", preview={"url": "models/b/preview?v=2", "full_url": "models/b/preview?full=1&v=2", "type": "video"})]],
+                rows = {"checkpoints": [[card("misc", "d", "Anima", title="Dee", preview={"url": "models/d/preview?v=3", "type": "image"}), card("misc", "b", "Illustrious"), card("Anima/style", "fly", "Anima", title="Fly")]],
+                        "diffusion_models": [[card("misc", "b", "Anima", preview={"url": "models/b/preview?v=2", "full_url": "models/b/preview?full=1&v=2", "type": "video"})]],
                         "loras": [[card("misc", "c", "Anima", title="Sea", trigger_words=[" waves, ", ""], nsfw_level=4, preview={"url": "models/c/preview?v=1", "full_url": "models/c/preview?full=1&v=1", "type": "image"}),
                                    card("misc", "c", "Krea 2", root_index=1)], [card("Anima", "wrong", "Krea 2")]]}[re.search(r"category=(\w+)", path)[1]]
                 page = int(re.search(r"&page=(\d+)", path)[1])
@@ -179,9 +200,14 @@ class OnlyAnima(unittest.TestCase):
             {"name": "Anima\\l.safetensors", "label": "l", "title": "l", "folder": "Anima", "base": "", "words": [], "preview": False, "adult": False},
             {"name": "misc\\c.safetensors", "label": "c", "title": "Sea", "folder": "misc", "base": "Anima", "words": ["waves"], "preview": True, "adult": True},
             {"name": "link\\c.safetensors", "label": "c", "title": "Sea", "folder": "link", "base": "Anima", "words": ["waves"], "preview": True, "adult": True}])
-        self.assertEqual(c.previews, {"lmisc\\c.safetensors": "/api/lmp/models/c/preview?v=1", "llink\\c.safetensors": "/api/lmp/models/c/preview?v=1", "mmisc\\b.safetensors": "/api/lmp/models/b/preview?full=1&v=2"})
-        self.assertEqual(c.options["model"], ["anima\\a.safetensors", "misc\\b.safetensors"])
+        self.assertEqual(c.previews, {"lmisc\\c.safetensors": "/api/lmp/models/c/preview?v=1", "llink\\c.safetensors": "/api/lmp/models/c/preview?v=1", "mmisc\\b.safetensors": "/api/lmp/models/b/preview?full=1&v=2",
+                                      "mmisc\\d.safetensors": "/api/lmp/models/d/preview?v=3"})
+        # both model folders; what is in both under the same name is listed once and loaded from diffusion_models
+        self.assertEqual(c.options["model"], ["anima\\a.safetensors", "misc\\b.safetensors", "Anima\\style\\fly.safetensors", "misc\\d.safetensors"])
         self.assertEqual([m["name"] for m in c.models], c.options["model"])
+        self.assertEqual([m["title"] for m in c.models], ["a", "b", "Fly", "Dee"])
+        self.assertEqual([name in c.checkpoints for name in c.options["model"]], [False, False, True, True])
+        self.assertNotIn("checkpoint", c.options)
         self.assertEqual(c.options["lora"], ["Anima\\l.safetensors", "misc\\c.safetensors", "link\\c.safetensors"])
         self.assertEqual((c.options["clip"], c.options["vae"]), (["anima\\qwen_3_06b_base.safetensors"], ["qwen_image_vae.safetensors"]))
 
@@ -216,7 +242,7 @@ class OnlyAnima(unittest.TestCase):
             asyncio.run(c.rescan())
             asyncio.run(c.load(wait=.3))
             self.assertEqual((c.manager, [x["name"] for x in c.loras], c.previews), (manager, ["Anima\\l.safetensors"], {}), answer)
-        self.assertEqual(asked[:2], [("/api/lmp/scan", {"category": k}, {"X-LMP": "1"}) for k in ("loras", "diffusion_models")])
+        self.assertEqual(asked[:3], [("/api/lmp/scan", {"category": k}, {"X-LMP": "1"}) for k in ("loras", "diffusion_models", "checkpoints")])
 
     def test_older_manager(self):
         """ComfyUI-Lora-Manager answers when LoRA Manager Plus is missing or locked."""
@@ -277,7 +303,7 @@ class OnlyAnima(unittest.TestCase):
             self.assertEqual(scans, [])
         # LoRA Manager Plus is in use but refuses to scan: the other one is left alone
         asyncio.run(catalog.Catalog(Comfy("read")).rescan())
-        self.assertEqual(scans, ["/api/lmp/scan"] * 2)
+        self.assertEqual(scans, ["/api/lmp/scan"] * 3)
 
     def test_busy_comfyui(self):
         """No answer is not the same as no manager: what is known stays, and it is asked again."""
@@ -371,7 +397,7 @@ class OnlyAnima(unittest.TestCase):
             look()
         comfy.fail = ("/api/lmp/", 404)
         asyncio.run(c.catch_up())
-        self.assertEqual((sorted(c.due), len(c.options), c.manager), (["manager"], len(catalog.LISTS), "busy"))
+        self.assertEqual((sorted(c.due), len(c.options), c.manager), (["manager"], len(catalog.LISTS) - 1, "busy"))       # the two model folders are one list
         # LoRA Manager Plus is in trouble, the older one works: that one is used until Plus is there
         comfy.fail, comfy.older = ("/api/lmp/", 500), "complete"
         c = catalog.Catalog(comfy)

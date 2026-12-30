@@ -2,7 +2,7 @@
 import { t, fromServer } from './i18n.js';
 import { h, fill, icon, toast, fail, slider, toggle, dialog } from './ui.js';
 import { S, D, live, api, set, save, flush, on, emit, model, lora, size, finalSize, RATIOS, QUALITY, quality, picked, dropLora, clearLoras, useModel, usedSet } from './state.js';
-import { chooser, passButtons, picture } from './lora.js';
+import { chooser, passButtons, picture, refreshButton } from './lora.js';
 import { promptBox } from './chips.js';
 import { show, keep, clearRow, imageUrl, thumbUrl } from './gallery.js';
 
@@ -13,9 +13,11 @@ let opened = new Set();
 let selected = null;       // the finished picture on the stage
 
 export function chooseModel() {
+  const bar = h('div', { class: 'bar' });
   const list = h('div', { class: 'cards models' });
   const draw = () => {
     const shown = [...D.models].sort((a, b) => a.label.localeCompare(b.label));
+    fill(bar, h('span', { class: 'grow' }), refreshButton(t`重新整理`));
     fill(list, ...shown.map(m => h('button', { type: 'button', class: 'card' + (m.name === S.model ? ' chosen' : ''), onclick: () => {
       d.close();
       if (m.name === S.model) return;
@@ -26,7 +28,8 @@ export function chooseModel() {
     if (!shown.length) list.append(h('p', { class: 'muted' }, t`找不到 Anima 模型。`));
   };
   draw();
-  const d = dialog(t`選擇模型`, list, { wide: true });
+  const off = on('redraw', draw);
+  const d = dialog(t`選擇模型`, h('div', { class: 'chooser' }, bar, list), { wide: true, onclose: off });
 }
 
 function loraRow(row) {

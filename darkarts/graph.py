@@ -17,6 +17,7 @@ WORKFLOW = json.loads((HERE / "DaSiWa DarkArts C-TI2I-33.json").read_text(encodi
 SUB = "290:"
 SLOTS = 10
 MAX_SEED = 2**64 - 1
+CHECKPOINT = "CheckpointLoaderSimple"
 
 # The author's own values.
 DEFAULTS: dict[str, Any] = {
@@ -74,7 +75,8 @@ def lora_stacks(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return stacks
 
 
-def build(s: dict[str, Any], seed: int, image: str) -> dict[str, Any]:
+def build(s: dict[str, Any], seed: int, image: str, checkpoint: bool = False) -> dict[str, Any]:
+    """checkpoint: the model is in ComfyUI's checkpoints folder. "Load Checkpoint" gives the same model from the same file."""
     p = copy.deepcopy(TEMPLATE)
 
     def put(node: str, **values: Any) -> None:
@@ -106,7 +108,10 @@ def build(s: dict[str, Any], seed: int, image: str) -> dict[str, Any]:
         aspect_preset_when_not_image=s["aspect"], swap_aspect_when_not_image=s["swap"])
     put(SUB + "257", denoise=s["rtx_denoise"], deblur=s["rtx_deblur"], scale=s["rtx_scale"])
     put(SUB + "265", model_name=s["upmodel_name"])
-    put(SUB + "488", unet_name=s["model"])
+    if checkpoint:
+        p[SUB + "488"] = {"inputs": {"ckpt_name": s["model"]}, "class_type": CHECKPOINT, "_meta": {"title": "Load Checkpoint"}}
+    else:
+        put(SUB + "488", unet_name=s["model"])
     put(SUB + "264", clip_name=s["clip"], type=s["clip_type"])
     put(SUB + "285", vae_name=s["vae"])
     put(SUB + "299", value=s["i2i"])
@@ -173,6 +178,12 @@ def workflow(s: dict[str, Any], prompt: dict[str, Any]) -> dict[str, Any]:
         "clip_name": s["clip"], "vae_name": s["vae"], "value_4": s["i2i"], "value_5": s["i2i_strength"],
         "type": s["clip_type"], "enabled": s["attention"],
     })
+    if prompt[SUB + "488"]["class_type"] == CHECKPOINT:       # its first output is the model, too; the box outside keeps its name
+        n = next(n for g in w["definitions"]["subgraphs"] for n in g["nodes"] if n["id"] == 488)
+        name = {"localized_name": "ckpt_name", "name": "ckpt_name", "widget": {"name": "ckpt_name"}}
+        n.update(type=CHECKPOINT, inputs=[{**n["inputs"][0], **name}], widgets_values=[s["model"]], widgets_values_named={"ckpt_name": s["model"]},
+                 outputs=n["outputs"] + [{"localized_name": x, "name": x, "type": x, "links": None} for x in ("CLIP", "VAE")])
+        n["properties"]["Node name for S&R"] = CHECKPOINT
     return w
 
 

@@ -78,7 +78,7 @@ KJNodes can also be installed by name with ComfyUI Manager. Restart ComfyUI afte
 
 ### 3. Download the models
 
-**Anima model: one is enough, or install them all.** Folder: `models/diffusion_models/anima`. A new ComfyUI has no `anima` folder, so create it yourself; the same goes for `text_encoders/anima` and `loras/Anima` below.
+**Anima model: one is enough, or install them all.** Folder: `models/diffusion_models/anima`; `models/checkpoints/anima` works too, as both are read. A new ComfyUI has no `anima` folder, so create it yourself; the same goes for `text_encoders/anima` and `loras/Anima` below.
 
 | Model | File | Settings recommended by its author |
 |---|---|---|
@@ -106,7 +106,7 @@ ComfyUI
 │  ├─ ComfyUI-KJNodes
 │  └─ ComfyUI-CivitAI-Manager-Plus
 └─ models
-   ├─ diffusion_models\anima   at least one of the three models above
+   ├─ diffusion_models\anima   at least one of the three models above (checkpoints\anima works, too)
    ├─ text_encoders\anima      qwen_3_06b_base.safetensors
    ├─ vae                      qwen_image_vae.safetensors
    ├─ upscale_models           2x-AnimeSharpV4_RCAN.safetensors
@@ -114,6 +114,7 @@ ComfyUI
 ```
 
 - Other subfolders work too, as files are found by name. So please do not rename them.
+- If a model or LoRA you have just downloaded is not listed, press **Refresh** in the window for choosing a model or on the LoRA page.
 - Only Anima models and LoRAs are listed: the base model shown by the LoRA manager decides; without one, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
 - If a LoRA you downloaded yourself has no preview picture and no trigger words, press **LoRA Manager** at the top of ComfyUI and then **Refresh**: it fetches what is missing from CivitAI. Then press **Refresh** on the LoRA page of this program, too. If ComfyUI runs on another computer, a file you have just added may need half a minute before that works.
 - If you give that LoRA Manager page a password, sign in once: on the computer that runs this program, open Settings as 127.0.0.1 or localhost and use the **LoRA Manager** box. Without that, preview pictures and trigger words cannot be read, and files without "anima" in their name or folder are not listed. The password is not kept, only a login for 90 days. Once signed in, everybody who can open this program sees those preview pictures and trigger words.

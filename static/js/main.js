@@ -38,11 +38,13 @@ function status() {
   $('notice').textContent = fromServer(D.problem) || '';
 }
 
-const busy = () => document.activeElement?.matches('textarea,input') || document.querySelector('dialog');
+const typing = () => document.activeElement?.matches('textarea,input');
+const busy = () => typing() || document.querySelector('dialog');
 let owed = false;       // a redraw that would have disturbed the user is made up for later
 const redraw = () => { if (busy()) owed = true; else { owed = false; emit('redraw'); } };
 const news = () => { if (!['gallery', 'words', 'reference'].includes(current)) redraw(); };     // these show nothing of the lists, and would lose their place
 addEventListener('focusout', () => setTimeout(() => { if (owed) redraw(); }, 150));
+on('refreshed', () => { if (typing() && !document.querySelector('dialog')) redraw(); else emit('redraw'); });      // an open window shows the new list at once
 async function reload(then = redraw) { try { await load(false); status(); then(); } catch { /* the next connection tries again */ } }
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);

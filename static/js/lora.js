@@ -233,8 +233,9 @@ export const refreshButton = text => h('button', { type: 'button', class: 'refre
     toast(found.new.length ? t`找到 ${found.new.length} 個新的：${found.new.slice(0, 3).join(t`、`)}${found.new.length > 3 ? '…' : ''}`
       : t`沒有新的檔案（${found.loras} 個 LoRA、${found.models} 個模型）。這裡只列 Anima 的檔案：放在名稱有 anima 的資料夾，或到 ComfyUI 的「LoRA 管理」把基礎模型改成 Anima`);
   } catch (error) { fail(error); }
-  reading = false;
-  emit('redraw');
+  reading = button.disabled = false;
+  button.lastChild.textContent = text;
+  emit('refreshed');
 } }, icon('again'), reading ? t`讀取中…` : text);
 
 function cards(close) {

@@ -91,11 +91,12 @@ def from_prompt(p: dict[str, Any]) -> dict[str, Any] | None:
 
     sub = graph.SUB
     same = [sub + "488", sub + "264", sub + "285", sub + "807", "144", "884", "872"]
-    if any(not isinstance(p.get(n), dict) or p[n].get("class_type") != graph.TEMPLATE[n]["class_type"] for n in same):
+    either = {sub + "488": (graph.TEMPLATE[sub + "488"]["class_type"], graph.CHECKPOINT)}
+    if any(not isinstance(p.get(n), dict) or p[n].get("class_type") not in either.get(n, (graph.TEMPLATE[n]["class_type"],)) for n in same):
         return None
     raw: dict[str, Any] = {
         "prompt": get("144", "value"), "negative": get("145", "value"), "seed": get("884", "seed_value"),
-        "model": get(sub + "488", "unet_name"), "clip": get(sub + "264", "clip_name"), "clip_type": get(sub + "264", "type"),
+        "model": get(sub + "488", "unet_name") or get(sub + "488", "ckpt_name"), "clip": get(sub + "264", "clip_name"), "clip_type": get(sub + "264", "type"),
         "vae": get(sub + "285", "vae_name"), "steps": get(sub + "263", "value"), "cfg": get(sub + "239", "value"),
         "sampler": get(sub + "248", "sampler_name"), "refine": get(sub + "271", "value"), "refine_scale": get(sub + "733", "value"),
         "resolution": get(sub + "807", "resolution_preset"), "from_image": get(sub + "807", "scale_from_image"),

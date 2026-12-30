@@ -16,12 +16,12 @@ LISTS = {
     "resolution": ("DaSiWa_ResolutionScaleCalculator", "resolution_preset"),
     "aspect": ("DaSiWa_ResolutionScaleCalculator", "aspect_preset_when_not_image"),
     "lora_type": ("DaSiWa_LTX2LoraLoader", "model_type"), "format": ("DaSiWa_MetadataImageSaver", "file_format"),
-    "lora": ("LoraLoader", "lora_name"),
+    "lora": ("LoraLoader", "lora_name"), "checkpoint": ("CheckpointLoaderSimple", "ckpt_name"),
 }
 NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes",
           "ModelPatchTorchSettings": "ComfyUI-KJNodes"}
 OLDER = "/api/lm/"         # ComfyUI-Lora-Manager, asked when LoRA Manager Plus is not there or has a password
-OLD_KIND = {"loras": "loras", "diffusion_models": "checkpoints"}
+OLD_KIND = {"loras": "loras", "diffusion_models": "checkpoints", "checkpoints": "checkpoints"}       # its checkpoints are those of both folders
 STATES = ("ok", "old", "busy", "none", "login")
 PARTS = ("lists", "library", "manager")
 ADULT = 4                  # CivitAI's level of a picture from which it is blurred
@@ -29,7 +29,7 @@ ADULT = 4                  # CivitAI's level of a picture from which it is blurr
 
 def is_anima(name: str, base: str = "") -> bool:
     """This page is for Anima only. The LoRA manager's base model decides; without one, the folder or file name does."""
-    return "anima" in re.sub(r"animat\w*", "", (base or name).lower())
+    return "anima" in re.sub(r"anima(t|gine)\w*", "", (base or name).lower())       # Animagine is for SDXL
 
 
 def only(files: list[str], pattern: str) -> list[str]:
@@ -60,6 +60,7 @@ class Catalog:
         self.comfy = comfy
         self.options: dict[str, list[str]] = {}
         self.models: list[dict[str, Any]] = []
+        self.checkpoints: set[str] = set()         # those of the models that are in the checkpoints folder: another node loads them
         self.loras: list[dict[str, Any]] = []
         self.library: dict[str, Any] = {}
         self.previews: dict[str, str] = {}
@@ -125,9 +126,13 @@ class Catalog:
         options = {key: choices(self.info, *where) for key, where in LISTS.items()}
         self.missing = sorted({pack for node, pack in NEEDED.items() if node not in self.info})
         previews: dict[str, str] = {}
-        for kind, key, category in (("m", "model", "diffusion_models"), ("l", "lora", "loras")):
+        # Where a model is depends on what CivitAI calls it. The same name in both folders: the one in diffusion_models counts.
+        self.checkpoints = set(options.pop("checkpoint")) - set(options["model"])
+        places = {"model": [(name, "diffusion_models") for name in options["model"]] + [(name, "checkpoints") for name in sorted(self.checkpoints)],
+                  "lora": [(name, "loras") for name in options["lora"]]}
+        for kind, key in (("m", "model"), ("l", "lora")):
             found = []
-            for name in options[key]:
+            for name, category in places[key]:
                 entry, picture = self._entry(name, self.known.get(category, ("", {}))[1])
                 if is_anima(name, entry["base"]):
                     found.append(entry)
@@ -157,9 +162,9 @@ class Catalog:
             with suppress(ComfyError):       # both are optional; the file lists are read from ComfyUI itself
                 if plus == "ok":
                     await self.comfy.post(f"{MANAGER}scan", {"category": kind}, {"X-LMP": "1"})
-                elif plus != "busy" and await self._old_state(OLD_KIND[kind]) == "complete":       # its first scan writes files: that is for its own page to start
-                    await self.comfy.get(f"{OLDER}{OLD_KIND[kind]}/scan", 120)
-        await asyncio.gather(one("loras"), one("diffusion_models"))
+                elif plus != "busy" and await self._old_state(kind) == "complete":       # its first scan writes files: that is for its own page to start
+                    await self.comfy.get(f"{OLDER}{kind}/scan", 120)
+        await asyncio.gather(*map(one, OLD_KIND if plus == "ok" else dict.fromkeys(OLD_KIND.values())))
 
     async def _plus(self) -> tuple[str, bool]:
         """Is LoRA Manager Plus there ("ok", "login", "none" or "busy": no answer), and has it a password?"""

@@ -372,7 +372,7 @@ class App:
                     "negative": builder.join(one["negative"], words["negative_pinned"]),
                     "builder": {**one["builder"], "state": {k: {"enabled": i["enabled"], "weight": i["weight"]} for k, i in one["builder"]["state"].items()
                                                             if k not in words["pinned_keys"]}}}
-            prompt = graph.build(sent, int(one["seed"]), image)
+            prompt = graph.build(sent, int(one["seed"]), image, sent["model"] in self.catalog.checkpoints)
             job = {"id": str(uuid.uuid4()), "created": int(time.time() * 1000), "settings": one, "status": "queued", "kept": one["autosave"],
                    "positive": words["final_positive"], "negative": words["final_negative"]}
             self.live[job["id"]] = self.fresh(job)

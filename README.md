@@ -78,7 +78,7 @@ KJNodes 也可以改用 ComfyUI Manager 搜尋名稱安裝。裝完要重新啟�
 
 ### 3. 下載模型
 
-**Anima 模型：選一個就能用，也可以都裝。** 放在 `models/diffusion_models/anima`。新裝的 ComfyUI 沒有 `anima` 資料夾，請自己建立；下面的 `text_encoders/anima` 和 `loras/Anima` 也一樣。
+**Anima 模型：選一個就能用，也可以都裝。** 放在 `models/diffusion_models/anima`；`models/checkpoints/anima` 也可以，兩邊都會讀。新裝的 ComfyUI 沒有 `anima` 資料夾，請自己建立；下面的 `text_encoders/anima` 和 `loras/Anima` 也一樣。
 
 | 模型 | 檔案 | 作者建議的設定 |
 |---|---|---|
@@ -106,7 +106,7 @@ ComfyUI
 │  ├─ ComfyUI-KJNodes
 │  └─ ComfyUI-CivitAI-Manager-Plus
 └─ models
-   ├─ diffusion_models\anima   上面三個模型，至少一個
+   ├─ diffusion_models\anima   上面三個模型，至少一個（放 checkpoints\anima 也可以）
    ├─ text_encoders\anima      qwen_3_06b_base.safetensors
    ├─ vae                      qwen_image_vae.safetensors
    ├─ upscale_models           2x-AnimeSharpV4_RCAN.safetensors
@@ -114,6 +114,7 @@ ComfyUI
 ```
 
 - 子資料夾可以不同，程式會用檔名找，所以檔名請不要改。
+- 剛下載的模型或 LoRA 沒有出現時，在選模型的視窗或「LoRA」頁按「重新整理」。
 - 模型和 LoRA 只列出 Anima 的：先看 LoRA 管理外掛的「基礎模型」；沒有這項資料時，看資料夾或檔名有沒有「anima」。所以請放進名稱有 anima 的資料夾。
 - 自己下載的 LoRA 沒有預覽圖和觸發詞時，按 ComfyUI 上方的「LoRA 管理」，再按「重新整理」，它會到 CivitAI 補齊。之後在本程式的「LoRA」頁也按一次「重新整理」。ComfyUI 在另一台電腦時，剛放進去的檔案可能要等半分鐘再按。
 - 給「LoRA 管理」設了密碼的話，在執行本程式的電腦上，用 127.0.0.1 或 localhost 打開「設定」頁，在「LoRA 管理」那一格登入。沒登入就讀不到預覽圖和觸發詞，名稱和資料夾都沒有「anima」的檔案也不會列出。密碼不會存下來，只留下 90 天的登入。登入以後，打得開本程式的人都看得到這些預覽圖和觸發詞。
