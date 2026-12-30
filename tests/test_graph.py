@@ -150,7 +150,7 @@ class Pins(unittest.TestCase):
 class OnlyAnima(unittest.TestCase):
     def test_lists(self):
         class Comfy:
-            async def get(self, path):
+            async def get(self, path, seconds=30):
                 if path.startswith("/object_info/"):
                     names = {"UNETLoader": ("unet_name", ["krea2\\k.safetensors", "anima\\a.safetensors", "x\\animated.safetensors", "misc\\b.safetensors"]),
                              "LoraLoader": ("lora_name", ["Anima\\l.safetensors", "MiniMax H3\\NSFW_ANIME.safetensors", "misc\\c.safetensors", "Anima\\wrong.safetensors", "link\\c.safetensors"]),
@@ -278,6 +278,107 @@ class OnlyAnima(unittest.TestCase):
         # LoRA Manager Plus is in use but refuses to scan: the other one is left alone
         asyncio.run(catalog.Catalog(Comfy("read")).rescan())
         self.assertEqual(scans, ["/api/lmp/scan"] * 2)
+
+    def test_busy_comfyui(self):
+        """No answer is not the same as no manager: what is known stays, and it is asked again."""
+        from darkarts.comfy import ComfyError
+        card = {"folder": "misc", "file_name": "c.safetensors", "name": "c", "title": "Sea", "base_model": "Anima", "root_index": 0, "trigger_words": ["waves"],
+                "nsfw_level": 0, "preview": {"url": "models/c/preview?v=1", "type": "image"}}
+
+        class Comfy:
+            fail = None        # (part of the path, status)
+            access = "full"
+            older = None       # state of ComfyUI-Lora-Manager
+            asked = 0
+
+            async def get(self, path, seconds=30):
+                self.asked += path.startswith("/object_info/")
+                if self.fail and self.fail[0] in path:
+                    raise ComfyError("", self.fail[1])
+                if path.endswith("/library"):
+                    return {"categories": {"light": ["blue light"]}}
+                if self.older and path.startswith("/api/lm/"):
+                    return {"status": self.older} if "init-status" in path else {"items": [], "total_pages": 0}
+                if path.startswith("/object_info/"):
+                    return {"LoraLoader": {"input": {"required": {"lora_name": [["misc\\c.safetensors"]]}}}} if path.endswith("/LoraLoader") else {}
+                if path == "/api/lmp/config":
+                    return {"access": self.access, "has_password": True}
+                if path.startswith("/api/lmp/models"):
+                    return {"items": [card] if "category=loras" in path else [], "pages": 1, "scanning": False}
+                raise ComfyError("", 404)
+        comfy = Comfy()
+        c = catalog.Catalog(comfy)
+
+        def look():
+            asyncio.run(c.load(force=True, wait=.3))
+            return state()
+
+        def state():
+            return c.manager, sorted(c.due), c.protected, len(c.previews), [x["words"] for x in c.loras]
+        fine = ("ok", [], True, 1, [["waves"]])
+        self.assertEqual(look(), fine)
+        for part in ("/api/lmp/", "/api/lmp/config", "/api/lmp/models"):
+            for status in (0, 500, 503):
+                comfy.fail = (part, status)
+                self.assertEqual(look(), ("busy", ["manager"], True, 1, [["waves"]]), comfy.fail)
+        # only what is missing is read again, and the pages hear of it only if something is new
+        comfy.asked = 0
+        before = c.shown()
+        asyncio.run(c.catch_up())
+        self.assertEqual((c.shown(), state()[1]), (before, ["manager"]))
+        comfy.fail = None
+        asyncio.run(c.catch_up())
+        self.assertEqual((state(), comfy.asked), (fine, 0))
+        self.assertNotEqual(c.shown(), before)
+        comfy.fail = ("/object_info/", 0)       # not even the lists
+        with self.assertRaises(ComfyError):
+            look()
+        self.assertEqual((sorted(c.due), len(c.loras)), (sorted(catalog.PARTS), 1))
+        # the word lists only: they stay, and are asked for again
+        comfy.fail = ("/library", 0)
+        self.assertEqual((look(), c.library), (("ok", ["library"], *fine[2:]), {"light": ["blue light"]}))
+        comfy.fail = None
+        asyncio.run(c.catch_up())
+        self.assertEqual(c.due, set())
+        # locked, and the older manager is not ready for ever: nothing of what the locked one said is shown
+        for older in ("awaiting_first_scan", "initializing"):
+            self.assertEqual(look(), fine)
+            comfy.access, comfy.older = "login", older
+            self.assertEqual((look(), c.locked), (("busy", ["manager"], True, 0, []), True))
+            comfy.access, comfy.older = "full", None
+        # signed out while nothing answers: the same
+        for part in ("/api/lmp/", "/"):
+            comfy.fail = None
+            self.assertEqual(look(), fine)
+            comfy.fail = (part, 0)
+            asyncio.run(c.ask_manager(forget=True))
+            self.assertEqual(state(), ("busy", ["manager"], True, 0, []))
+        comfy.fail = ("/api/lmp/", 404)         # it has been removed
+        self.assertEqual(look(), ("none", [], False, 0, []))
+        # busy from the start: nothing is known yet
+        comfy.fail = ("/api/lmp/", 0)
+        c = catalog.Catalog(comfy)
+        self.assertEqual(look(), ("busy", ["manager"], False, 0, []))
+        # asked for the manager before anything was read: everything is read
+        comfy.fail = None
+        c = catalog.Catalog(comfy)
+        asyncio.run(c.ask_manager())
+        self.assertEqual(state(), fine)
+        # ComfyUI had no lists yet and the older manager waits for its first scan: the lists come anyway
+        comfy.fail, comfy.older = ("/object_info/", 503), "awaiting_first_scan"
+        c = catalog.Catalog(comfy)
+        with self.assertRaises(ComfyError):
+            look()
+        comfy.fail = ("/api/lmp/", 404)
+        asyncio.run(c.catch_up())
+        self.assertEqual((sorted(c.due), len(c.options), c.manager), (["manager"], len(catalog.LISTS), "busy"))
+        # LoRA Manager Plus is in trouble, the older one works: that one is used until Plus is there
+        comfy.fail, comfy.older = ("/api/lmp/", 500), "complete"
+        c = catalog.Catalog(comfy)
+        self.assertEqual(look(), ("old", ["manager"], False, 0, []))
+        comfy.fail = None
+        asyncio.run(c.catch_up())
+        self.assertEqual(state(), fine)
 
 
 class Checks(unittest.TestCase):
@@ -720,6 +821,69 @@ class Checks(unittest.TestCase):
                 self.assertEqual((await ask("/api/manager", {"password": ""}))[1], {"manager": "login", "locked": True, "signed": False})
                 self.assertEqual((await state(), tokens), (("login", False, []), set()))
                 self.assertFalse((folder / "data" / "login.bak").exists())
+            for runner in reversed(runners):
+                await runner.cleanup()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            asyncio.run(run(Path(folder)))
+
+    def test_catches_up(self):
+        """ComfyUI has just started and its manager does not answer yet: the pages get the pictures later, without anybody asking."""
+        import aiohttp
+        from aiohttp import web
+        from darkarts.app import App
+        ready, lists = [], []
+
+        async def handle(request):
+            path = request.path
+            if path.startswith("/object_info/") and not lists:
+                return web.Response(status=503)
+            if path == "/ws":
+                ws = web.WebSocketResponse()
+                await ws.prepare(request)
+                async for _ in ws:
+                    pass
+                return ws
+            if path == "/object_info/LoraLoader":
+                return web.json_response({"LoraLoader": {"input": {"required": {"lora_name": [["misc\\c.safetensors"]]}}}})
+            if not path.startswith("/api/lmp/"):
+                return web.json_response({}, status=200 if path.startswith("/object_info/") else 404)
+            if not ready:
+                return web.Response(status=503)
+            if path == "/api/lmp/config":
+                return web.json_response({"access": "full", "has_password": False})
+            items = [{"folder": "misc", "file_name": "c.safetensors", "name": "c", "title": "Sea", "base_model": "Anima", "root_index": 0, "trigger_words": ["waves"],
+                      "nsfw_level": 0, "preview": None}] if request.query["category"] == "loras" else []
+            return web.json_response({"items": items, "pages": 1, "scanning": False})
+
+        async def run(folder):
+            comfy = web.Application()
+            comfy.router.add_route("*", "/{path:.*}", handle)
+            runners, urls = [], []
+
+            async def serve(app):
+                runners.append(web.AppRunner(app, shutdown_timeout=1))
+                await runners[-1].setup()
+                site = web.TCPSite(runners[-1], "127.0.0.1", 0)
+                await site.start()
+                return f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+            urls.append(await serve(comfy))
+            page = await serve(App({"comfy_url": urls[0]}, folder / "data", folder / "config.json").web())
+            async with aiohttp.ClientSession() as web_page:
+                async def state():
+                    async with web_page.get(page + "/api/init") as r:
+                        d = await r.json()
+                        return d["manager"], [x["title"] for x in d["loras"]]
+                async def news(ws):
+                    while (await ws.receive_json(timeout=15))["type"] != "reload":
+                        pass
+                self.assertEqual(await state(), ("", []))
+                async with web_page.ws_connect(page + "/ws") as ws:
+                    lists.append(True)
+                    self.assertEqual(await state(), ("busy", []))       # another page asks first: this one hears of it, too
+                    await news(ws)
+                    ready.append(True)
+                    while await state() != ("ok", ["Sea"]):
+                        await news(ws)
             for runner in reversed(runners):
                 await runner.cleanup()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

@@ -23,6 +23,7 @@ NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_
 OLDER = "/api/lm/"         # ComfyUI-Lora-Manager, asked when LoRA Manager Plus is not there or has a password
 OLD_KIND = {"loras": "loras", "diffusion_models": "checkpoints"}
 STATES = ("ok", "old", "busy", "none", "login")
+PARTS = ("lists", "library", "manager")
 ADULT = 4                  # CivitAI's level of a picture from which it is blurred
 
 
@@ -64,47 +65,89 @@ class Catalog:
         self.previews: dict[str, str] = {}
         self.missing: list[str] = []
         # Where pictures and trigger words come from: "ok" (LoRA Manager Plus), "old" (ComfyUI-Lora-Manager), "busy" (one of them
-        # still reads the files), "login" (from nowhere: Plus wants a password), "none" (no manager) or "" (not asked yet)
+        # still reads the files, or did not answer in time), "login" (from nowhere: Plus wants a password), "none" (no manager)
+        # or "" (not asked yet)
         self.manager = ""
         self.locked = False        # Plus wants a password
         self.protected = False     # it has one, whether signed in or not
+        self.due: set[str] = set()                                      # of PARTS: could not be read yet
+        self.info: dict[str, Any] = {}                                  # ComfyUI's own lists
+        self.known: dict[str, tuple[str, dict[str, dict[str, Any]]]] = {}       # what a manager said last ("plus" or "old"), shown while it is busy
         self.lock = asyncio.Lock()
 
     async def load(self, force: bool = False, wait: float = 15) -> None:
-        """`wait`: seconds for LoRA Manager Plus to finish reading the model folders."""
+        """`wait`: seconds for a LoRA manager to finish reading the model folders."""
         if self.options and not force:      # also while the lists are being read again
             return
         async with self.lock:
             if self.options and not force:
                 return
+            self.due = set(PARTS)
+            await self._read(wait)
+
+    async def ask_manager(self, forget: bool = False) -> None:
+        """Only pictures and trigger words again. forget: nothing of what is known stays, even if there is no answer."""
+        async with self.lock:
+            if forget:
+                self.known.clear()
+                self._show()
+            self.due |= {"manager"} if self.options else set(PARTS)
+            await self._read(15)
+
+    async def catch_up(self) -> None:
+        """Reads what could not be read before."""
+        async with self.lock:
+            if self.due:
+                await self._read(5)
+
+    def shown(self) -> tuple:
+        """What the pages have of it, to see if there is something new for them."""
+        return self.manager, self.locked, self.protected, self.missing, self.options, self.models, self.loras, self.previews, self.library
+
+    async def _read(self, wait: float) -> None:
+        """The parts that are due. ComfyError: not even ComfyUI's own lists; everything stays as it was."""
+        if "lists" in self.due:
             nodes = sorted({n for n, _ in LISTS.values()} | set(NEEDED))
-            answers = await asyncio.gather(*(self.comfy.get(f"/object_info/{n}") for n in nodes))
             info: dict[str, Any] = {}
-            for answer in answers:
+            for answer in await asyncio.gather(*(self.comfy.get(f"/object_info/{n}") for n in nodes)):
                 if not isinstance(answer or {}, dict):
                     raise ComfyError("設定的位址有回應，但不是 ComfyUI。請到「設定」頁檢查「ComfyUI 連線」。")
                 info.update(answer or {})
-            options = {key: choices(info, *where) for key, where in LISTS.items()}
-            self.missing = sorted({pack for node, pack in NEEDED.items() if node not in info})
-            plus, protected = await self._plus()
-            library, details, checkpoints = await asyncio.gather(
-                self._library(), self._details("loras", wait, plus), self._details("diffusion_models", wait, plus))
-            self.manager = max(details[0], checkpoints[0], key=STATES.index)
+            self.info = info
+            self.due.discard("lists")
+        await asyncio.gather(self._read_library(), self._read_manager(wait))
+        self._show()
+
+    def _show(self) -> None:
+        """Puts the lists for the page together from what has been read."""
+        if not self.info:
+            return
+        options = {key: choices(self.info, *where) for key, where in LISTS.items()}
+        self.missing = sorted({pack for node, pack in NEEDED.items() if node not in self.info})
+        previews: dict[str, str] = {}
+        for kind, key, category in (("m", "model", "diffusion_models"), ("l", "lora", "loras")):
+            found = []
+            for name in options[key]:
+                entry, picture = self._entry(name, self.known.get(category, ("", {}))[1])
+                if is_anima(name, entry["base"]):
+                    found.append(entry)
+                    if picture:
+                        previews[kind + name] = picture
+            options[key] = [e["name"] for e in found]
+            setattr(self, key + "s", found)
+        options["clip"] = only(options["clip"], r"qwen_?3_0?\.?6b")
+        options["vae"] = only(options["vae"], r"qwen_image_vae|wan_?2\.1_vae")
+        self.previews, self.options = previews, options
+
+    async def _read_manager(self, wait: float) -> None:
+        if "manager" not in self.due:
+            return
+        plus, protected = await self._plus()
+        self.manager = max(await asyncio.gather(*(self._details(kind, wait, plus) for kind in OLD_KIND)), key=STATES.index)
+        if plus != "busy":
             self.locked, self.protected = plus == "login", protected
-            previews: dict[str, str] = {}
-            for kind, key, known in (("m", "model", checkpoints[1]), ("l", "lora", details[1])):
-                found = []
-                for name in options[key]:
-                    entry, picture = self._entry(name, known)
-                    if is_anima(name, entry["base"]):
-                        found.append(entry)
-                        if picture:
-                            previews[kind + name] = picture
-                options[key] = [e["name"] for e in found]
-                setattr(self, key + "s", found)
-            options["clip"] = only(options["clip"], r"qwen_?3_0?\.?6b")
-            options["vae"] = only(options["vae"], r"qwen_image_vae|wan_?2\.1_vae")
-            self.previews, self.library, self.options = previews, library, options
+        if plus != "busy" and self.manager != "busy":
+            self.due.discard("manager")
 
     async def rescan(self) -> None:
         """Lets the LoRA manager look for new files first. LoRA Manager Plus answers at once; _manager() waits until it has."""
@@ -114,38 +157,55 @@ class Catalog:
             with suppress(ComfyError):       # both are optional; the file lists are read from ComfyUI itself
                 if plus == "ok":
                     await self.comfy.post(f"{MANAGER}scan", {"category": kind}, {"X-LMP": "1"})
-                elif await self._old_state(OLD_KIND[kind]) == "complete":       # its first scan writes files: that is for its own page to start
+                elif plus != "busy" and await self._old_state(OLD_KIND[kind]) == "complete":       # its first scan writes files: that is for its own page to start
                     await self.comfy.get(f"{OLDER}{OLD_KIND[kind]}/scan", 120)
         await asyncio.gather(one("loras"), one("diffusion_models"))
 
     async def _plus(self) -> tuple[str, bool]:
-        """Is LoRA Manager Plus there ("ok", "login", "none"), and has it a password?"""
+        """Is LoRA Manager Plus there ("ok", "login", "none" or "busy": no answer), and has it a password?"""
         try:
-            answer = await self.comfy.get(f"{MANAGER}config")
+            answer = await self.comfy.get(f"{MANAGER}config", 10)
             locked = answer["access"] == "login"
             return "login" if locked else "ok", locked or bool(answer.get("has_password"))
-        except (ComfyError, KeyError, TypeError, AttributeError):
+        except ComfyError as error:
+            return "busy" if error.later else "none", False
+        except (KeyError, TypeError, AttributeError):       # another program answers there
             return "none", False
 
     async def _old_state(self, kind: str) -> str:
-        """"complete", "initializing" or "awaiting_first_scan". Versions that cannot tell count as complete."""
+        """"complete", "initializing", "awaiting_first_scan" or "silent". Versions that cannot tell count as complete."""
         try:
-            return (await self.comfy.get(f"{OLDER}init-status?page={kind}"))["status"]
-        except (ComfyError, KeyError, TypeError):
+            return (await self.comfy.get(f"{OLDER}init-status?page={kind}", 10))["status"]
+        except ComfyError as error:
+            return "silent" if error.later else "complete"
+        except (KeyError, TypeError):
             return "complete"
 
-    async def _library(self) -> dict[str, Any]:
+    async def _read_library(self) -> None:
+        if "library" not in self.due:
+            return
         try:
-            return (await self.comfy.get("/dasiwa/wildcard-preset-prompt-builder/library")).get("categories") or {}
-        except Exception:
-            return {}
+            self.library = (await self.comfy.get("/dasiwa/wildcard-preset-prompt-builder/library")).get("categories") or {}
+        except Exception as error:
+            if isinstance(error, ComfyError) and error.later:
+                return
+            self.library = {}
+        self.due.discard("library")
 
-    async def _details(self, kind: str, wait: float, plus: str) -> tuple[str, dict[str, dict[str, Any]]]:
-        """A LoRA manager is optional: without one the page has no preview pictures and no trigger words."""
-        answer = await self._manager(kind, wait) if plus == "ok" else (plus, {})
-        if answer[0] in ("none", "login"):
-            answer = await self._older(OLD_KIND[kind], wait) or answer
-        return answer
+    async def _details(self, kind: str, wait: float, plus: str) -> str:
+        """Puts what a LoRA manager knows into `known` and returns the state. A manager is optional: without one the page has no
+        preview pictures and no trigger words."""
+        before, known = self.known.get(kind, ("", {}))
+        state, found = await self._manager(kind, wait) if plus == "ok" else (plus, {})
+        source = "old" if state in ("none", "login") else before if plus == "busy" else "plus"
+        if source != "plus":
+            older = await self._older(OLD_KIND[kind], 0 if plus == "busy" else wait)       # ComfyUI is silent: catch_up() asks again
+            if older:
+                source, (state, found) = "old", older
+        if state == "busy" and (source == "plus" or before != "plus"):       # what a locked Plus has said before is not shown any more
+            found = {**known, **found}
+        self.known[kind] = source, found
+        return state
 
     async def _manager(self, kind: str, wait: float) -> tuple[str, dict[str, dict[str, Any]]]:
         """What LoRA Manager Plus knows, by file name with folder."""
@@ -173,7 +233,7 @@ class Catalog:
                                    "words": item.get("trigger_words"), "adult": item.get("nsfw_level"), "picture": MANAGER + picture if picture else ""}
                 page += 1
         except ComfyError as error:
-            return "login" if error.status == 401 else "none", {}
+            return "login" if error.status == 401 else "busy" if error.later else "none", {}
         except (KeyError, TypeError, ValueError, AttributeError):      # another program answers there
             return "none", {}
         return state, found
@@ -184,8 +244,10 @@ class Catalog:
         page = pages = 1
         until = time.monotonic() + wait
         try:
-            while (state := await self._old_state(kind)) == "initializing" and time.monotonic() < until:
+            while (state := await self._old_state(kind)) in ("initializing", "silent") and time.monotonic() < until:
                 await asyncio.sleep(.25)
+            if state == "silent":
+                return "busy", {}
             while page <= pages:
                 answer = await self.comfy.get(f"{OLDER}{kind}/list?page={page}&page_size=100")
                 pages = answer["total_pages"]
@@ -197,7 +259,9 @@ class Catalog:
                         "words": (item.get("civitai") or {}).get("trainedWords"), "adult": item.get("preview_nsfw_level"),
                         "picture": picture if picture.startswith(OLDER + "previews") else ""})
                 page += 1
-        except (ComfyError, KeyError, TypeError, ValueError, AttributeError):
+        except ComfyError as error:
+            return ("busy", found) if error.later else None
+        except (KeyError, TypeError, ValueError, AttributeError):
             return None
         return "busy" if state in ("initializing", "awaiting_first_scan") else "old", found
 

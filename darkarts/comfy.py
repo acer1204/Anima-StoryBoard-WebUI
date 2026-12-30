@@ -23,6 +23,11 @@ class ComfyError(Exception):
         super().__init__(text)
         self.status = status       # of the answer, 0 without one
 
+    @property
+    def later(self) -> bool:
+        """It says nothing about what is there: ComfyUI was busy, still starting or in trouble."""
+        return self.status == 0 or self.status >= 500
+
 
 def address(text: Any) -> str:
     """What the user typed or copied from the browser as http://host:port. ValueError: not an address."""
@@ -124,7 +129,7 @@ class Comfy:
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error
         except ValueError as error:       # some other web page
-            raise ComfyError("設定的位址有回應，但不是 ComfyUI。請到「設定」頁檢查「ComfyUI 連線」。") from error
+            raise ComfyError("設定的位址有回應，但不是 ComfyUI。請到「設定」頁檢查「ComfyUI 連線」。", 200) from error
 
     def need(self, url: str = "") -> None:
         if not (url or self.url):

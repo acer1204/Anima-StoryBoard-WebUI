@@ -90,6 +90,7 @@ class App:
         self.current = ""
         self.blank: dict[str, str] = {}     # ComfyUI address -> name of the empty picture there
         self.tasks: list[asyncio.Task] = []
+        self.told = self.catalog.shown()       # what the open pages have
         self.finishing: set[str] = set()
 
     # ---------------------------------------------------------------- start and stop
@@ -97,7 +98,7 @@ class App:
         await self.comfy.start()
         for job in self.store.open_jobs():
             self.live[job["id"]] = self.fresh(job)
-        self.tasks = [asyncio.create_task(self.comfy.listen()), asyncio.create_task(self.watch())]
+        self.tasks = [asyncio.create_task(self.comfy.listen()), asyncio.create_task(self.watch()), asyncio.create_task(self.catch_up())]
 
     async def stop(self, _: web.Application) -> None:
         for task in self.tasks:
@@ -120,6 +121,11 @@ class App:
     async def tell(self, kind: str, **values: Any) -> None:
         await self.send(json.dumps({"type": kind, **values}, ensure_ascii=False))
 
+    async def reload(self) -> None:
+        """The pages get the lists again."""
+        self.told = self.catalog.shown()
+        await self.tell("reload")
+
     async def send(self, message: str | bytes) -> None:
         for client in self.clients:
             client.put(message)
@@ -130,7 +136,7 @@ class App:
             if data:
                 with suppress(Exception):
                     await self.catalog.load(force=True)
-                    await self.tell("reload")
+                    await self.reload()
             return
         if kind == "preview":
             if self.current in self.live:
@@ -278,6 +284,18 @@ class App:
             im.save(temp, "WEBP", quality=82)
             temp.replace(path)
         return size
+
+    async def catch_up(self) -> None:
+        """ComfyUI or its LoRA manager was still starting when the lists were read: reads them again as soon as they answer."""
+        pause = 5.0
+        while True:
+            await asyncio.sleep(pause)
+            pause = min(pause * 1.5, 30) if self.comfy.online and self.catalog.due else 5.0
+            with suppress(Exception):
+                if self.comfy.online:
+                    await self.catalog.catch_up()
+                if self.catalog.shown() != self.told:       # also when a page has asked in the meantime
+                    await self.reload()
 
     async def watch(self) -> None:
         """Finds jobs whose end was missed, for example because one of the programs was restarted."""
@@ -440,7 +458,7 @@ class App:
         before = {m["name"] for m in self.catalog.models + self.catalog.loras}
         await self.catalog.rescan()
         await self.catalog.load(force=True, wait=120)
-        await self.tell("reload")
+        await self.reload()
         return web.json_response({"new": [m["title"] for m in self.catalog.models + self.catalog.loras if m["name"] not in before],
                                   "models": len(self.catalog.models), "loras": len(self.catalog.loras)})
 
@@ -632,9 +650,9 @@ class App:
             if error.status == 401 and not self.catalog.locked:       # it has got a password meanwhile, or the login has ended
                 self.catalog.locked = True
                 with suppress(ComfyError):
-                    await self.catalog.load(force=True)
+                    await self.catalog.ask_manager(forget=True)
                     if self.catalog.locked:
-                        await self.tell("reload")
+                        await self.reload()
             raise
         return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
@@ -761,8 +779,8 @@ class App:
             self.store.write("login", self.comfy.logins)
             (self.store.folder / "login.bak").unlink(missing_ok=True)
         with suppress(ComfyError):       # ComfyUI was closed just now: the lists are read when it is back
-            await self.catalog.load(force=True)
-        await self.tell("reload")
+            await self.catalog.ask_manager(forget=not password)
+        await self.reload()
         return web.json_response(self.manager(True))
 
     def write_address(self, url: str) -> None:
@@ -788,7 +806,7 @@ class App:
         await asyncio.gather(self.tasks[0], return_exceptions=True)
         self.comfy.online = False
         await self.tell("online", online=False)
-        await self.tell("reload")
+        await self.reload()
         self.tasks[0] = asyncio.create_task(self.comfy.listen())
 
     # ---------------------------------------------------------------- web plumbing

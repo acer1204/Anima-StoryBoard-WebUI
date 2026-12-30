@@ -245,7 +245,7 @@ export default {
   "已登入": "Signed in",
   "「LoRA 管理」現在沒有密碼，不用登入": "“LoRA Manager” has no password now, so there is no need to sign in",
   "已登出": "Signed out",
-  "ComfyUI 的「LoRA 管理」還在讀取檔案，有些預覽圖和觸發詞還沒出現。過一會兒再按「重新整理」。第一次用 ComfyUI-Lora-Manager 的話，請先打開它的頁面完成設定。": "The LoRA manager of ComfyUI is still reading the files, so some preview pictures and trigger words are missing. Press “Refresh” again in a moment. If you use ComfyUI-Lora-Manager for the first time, open its page and finish the setup there first.",
+  "ComfyUI 的「LoRA 管理」還在讀取檔案，有些預覽圖和觸發詞還沒出現。讀完會自動更新。第一次用 ComfyUI-Lora-Manager 的話，請先打開它的頁面完成設定。": "The LoRA manager of ComfyUI is still reading the files, so some preview pictures and trigger words are missing. They appear by themselves when it is done. If you use ComfyUI-Lora-Manager for the first time, open its page and finish the setup there first.",
   "勾了 {} 個 LoRA": "{1} {1|LoRA|LoRAs} selected",
   "取消勾選": "Clear selection",
   "存成選單": "Save as a set",

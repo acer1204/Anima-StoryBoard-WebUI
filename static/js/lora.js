@@ -283,7 +283,7 @@ function managerNote(close) {
   }
   const text = D.manager === 'none' ? t`這裡沒有預覽圖和觸發詞，因為 ComfyUI 沒有安裝 ComfyUI-CivitAI-Manager-Plus 或 ComfyUI-Lora-Manager。名稱和資料夾都沒有 anima 的檔案也不會列出。`
     : D.manager === 'login' ? t`這裡沒有預覽圖和觸發詞，因為 ComfyUI 的「LoRA 管理」設了密碼。名稱和資料夾都沒有 anima 的檔案也不會列出。要登入，請在執行 Anima StoryBoard 的那台電腦上，用 127.0.0.1 或 localhost 打開「設定」頁。`
-      : D.manager === 'busy' ? t`ComfyUI 的「LoRA 管理」還在讀取檔案，有些預覽圖和觸發詞還沒出現。過一會兒再按「重新整理」。第一次用 ComfyUI-Lora-Manager 的話，請先打開它的頁面完成設定。` : '';
+      : D.manager === 'busy' ? t`ComfyUI 的「LoRA 管理」還在讀取檔案，有些預覽圖和觸發詞還沒出現。讀完會自動更新。第一次用 ComfyUI-Lora-Manager 的話，請先打開它的頁面完成設定。` : '';
   return text && h('p', { class: 'muted' }, text);
 }
 
