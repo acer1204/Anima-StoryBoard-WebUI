@@ -48,7 +48,7 @@
 |---|---|---|
 | [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | 必要 | 提示詞、LoRA、尺寸、放大、存檔 |
 | [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | 必要 | 模型的加速設定 |
-| [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | 建議 | LoRA 的預覽圖、名稱和觸發詞 |
+| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | 建議 | LoRA 的預覽圖、名稱和觸發詞 |
 
 節點包都放在 ComfyUI 的 `custom_nodes` 資料夾。打開命令提示字元，貼上這幾行。第一行的 `cd /d` 要保留，只把後面的路徑換成你自己的 `custom_nodes` 資料夾：
 
@@ -57,7 +57,7 @@ cd /d C:\ComfyUI_windows_portable\ComfyUI\custom_nodes
 git clone https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes
 git -C ComfyUI-DaSiWa-Nodes checkout e026e5cef850
 git clone https://github.com/kijai/ComfyUI-KJNodes
-git clone https://github.com/willmiao/ComfyUI-Lora-Manager
+git clone https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus
 ```
 
 第三行會換到 0.4.35，也就是本程式測試過的版本；更新的版本沒有測試過。
@@ -68,14 +68,13 @@ git clone https://github.com/willmiao/ComfyUI-Lora-Manager
 ..\..\python_embeded\python.exe -m pip install nvidia-vfx --extra-index-url https://pypi.nvidia.com
 ..\..\python_embeded\python.exe -m pip install -r ComfyUI-DaSiWa-Nodes\requirements.txt
 ..\..\python_embeded\python.exe -m pip install -r ComfyUI-KJNodes\requirements.txt
-..\..\python_embeded\python.exe -m pip install -r ComfyUI-Lora-Manager\requirements.txt
 ```
 
-第一行是 RTX 放大用的 NVIDIA 套件。先裝它，第二行才不會停在 `Cannot import 'wheel_stub.buildapi'` 這個錯誤。
+第一行是 RTX 放大用的 NVIDIA 套件。先裝它，第二行才不會停在 `Cannot import 'wheel_stub.buildapi'` 這個錯誤。ComfyUI-CivitAI-Manager-Plus 在 Windows 不需要另外安裝套件。
 
 其他安裝方式，把 `..\..\python_embeded\python.exe` 換成 ComfyUI 自己的 Python。
 
-KJNodes 和 LoRA Manager 也可以改用 ComfyUI Manager 搜尋名稱安裝。裝完要重新啟動 ComfyUI。
+KJNodes 也可以改用 ComfyUI Manager 搜尋名稱安裝。裝完要重新啟動 ComfyUI。
 
 ### 3. 下載模型
 
@@ -105,7 +104,7 @@ ComfyUI
 ├─ custom_nodes
 │  ├─ ComfyUI-DaSiWa-Nodes
 │  ├─ ComfyUI-KJNodes
-│  └─ ComfyUI-Lora-Manager
+│  └─ ComfyUI-CivitAI-Manager-Plus
 └─ models
    ├─ diffusion_models\anima   上面三個模型，至少一個
    ├─ text_encoders\anima      qwen_3_06b_base.safetensors
@@ -115,7 +114,9 @@ ComfyUI
 ```
 
 - 子資料夾可以不同，程式會用檔名找，所以檔名請不要改。
-- 模型和 LoRA 只列出 Anima 的：先看 LoRA Manager 的標示；沒有標示時，看資料夾或檔名有沒有「anima」。所以請放進名稱有 anima 的資料夾。
+- 模型和 LoRA 只列出 Anima 的：先看 ComfyUI-CivitAI-Manager-Plus 的「基礎模型」；沒有這項資料時，看資料夾或檔名有沒有「anima」。所以請放進名稱有 anima 的資料夾。
+- 自己下載的 LoRA 沒有預覽圖和觸發詞時，按 ComfyUI 上方的「LoRA 管理」，再按「重新整理」，它會到 CivitAI 補齊。之後在本程式的「LoRA」頁也按一次「重新整理」。ComfyUI 在另一台電腦時，剛放進去的檔案可能要等半分鐘再按。
+- 給「LoRA 管理」設了密碼的話，本程式就讀不到預覽圖、觸發詞和「基礎模型」。名稱或資料夾有「anima」的檔案還是可以選和生成，其他的不會列出。
 - 沒有 Screen-chanTV 時，預設改用工作流作者的設定：DaSiWa 模型、40 步、CFG 3.5、RTX 放大，不加 LoRA。只裝 WAI-ANIMA 的話，第一次要在「生成」頁最上面選一次模型。
 - 表格裡的建議設定要自己填：到「設定」調好步數、CFG 和取樣器，按「記住這個模型的步數、CFG 和檔案」，之後選到這個模型就會自動套用。
 - 換到沒有記住設定的模型時，步數和 CFG 通常不變。有兩種情況會改成工作流作者的 40 步、CFG 3.5：選的是 DaSiWa，或是從記住過設定的模型換過來。

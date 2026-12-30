@@ -48,7 +48,7 @@ Do these five steps once. After that, just start ComfyUI and double-click `start
 |---|---|---|
 | [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | Required | Prompt, LoRAs, size, upscaling, saving |
 | [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | Required | Speed settings of the model |
-| [ComfyUI LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | Recommended | Preview pictures, names and trigger words of LoRAs |
+| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | Recommended | Preview pictures, names and trigger words of LoRAs |
 
 They all go into the `custom_nodes` folder of ComfyUI. Open a command prompt and paste these lines. In the first one keep `cd /d` and replace only the path with your own `custom_nodes` folder:
 
@@ -57,7 +57,7 @@ cd /d C:\ComfyUI_windows_portable\ComfyUI\custom_nodes
 git clone https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes
 git -C ComfyUI-DaSiWa-Nodes checkout e026e5cef850
 git clone https://github.com/kijai/ComfyUI-KJNodes
-git clone https://github.com/willmiao/ComfyUI-Lora-Manager
+git clone https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus
 ```
 
 The third line switches to 0.4.35, the version this program was tested with. Newer versions have not been tested.
@@ -68,14 +68,13 @@ Then install the packages they need. For the portable version of ComfyUI, in the
 ..\..\python_embeded\python.exe -m pip install nvidia-vfx --extra-index-url https://pypi.nvidia.com
 ..\..\python_embeded\python.exe -m pip install -r ComfyUI-DaSiWa-Nodes\requirements.txt
 ..\..\python_embeded\python.exe -m pip install -r ComfyUI-KJNodes\requirements.txt
-..\..\python_embeded\python.exe -m pip install -r ComfyUI-Lora-Manager\requirements.txt
 ```
 
-The first line is NVIDIA's package for RTX upscaling. Installing it first keeps the second line from stopping with the error `Cannot import 'wheel_stub.buildapi'`.
+The first line is NVIDIA's package for RTX upscaling. Installing it first keeps the second line from stopping with the error `Cannot import 'wheel_stub.buildapi'`. On Windows, ComfyUI-CivitAI-Manager-Plus needs no extra packages.
 
 For other installations, replace `..\..\python_embeded\python.exe` with the Python that ComfyUI uses.
 
-KJNodes and LoRA Manager can also be installed by name with ComfyUI Manager. Restart ComfyUI afterwards.
+KJNodes can also be installed by name with ComfyUI Manager. Restart ComfyUI afterwards.
 
 ### 3. Download the models
 
@@ -105,7 +104,7 @@ ComfyUI
 ├─ custom_nodes
 │  ├─ ComfyUI-DaSiWa-Nodes
 │  ├─ ComfyUI-KJNodes
-│  └─ ComfyUI-Lora-Manager
+│  └─ ComfyUI-CivitAI-Manager-Plus
 └─ models
    ├─ diffusion_models\anima   at least one of the three models above
    ├─ text_encoders\anima      qwen_3_06b_base.safetensors
@@ -115,7 +114,9 @@ ComfyUI
 ```
 
 - Other subfolders work too, as files are found by name. So please do not rename them.
-- Only Anima models and LoRAs are listed: LoRA Manager's label decides; without a label, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
+- Only Anima models and LoRAs are listed: the base model shown by ComfyUI-CivitAI-Manager-Plus decides; without one, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
+- If a LoRA you downloaded yourself has no preview picture and no trigger words, press **LoRA Manager** at the top of ComfyUI and then **Refresh**: it fetches what is missing from CivitAI. Then press **Refresh** on the LoRA page of this program, too. If ComfyUI runs on another computer, a file you have just added may need half a minute before that works.
+- If you give that LoRA Manager page a password, this program can no longer read preview pictures, trigger words and base models. Files with "anima" in their name or folder can still be chosen and used; others are not listed.
 - Without Screen-chanTV, the defaults are those of the workflow author: DaSiWa model, 40 steps, CFG 3.5, RTX upscaling, no LoRA. If WAI-ANIMA is your only model, choose it once at the top of the Generate page.
 - The recommended settings in the table are not filled in for you. Set steps, CFG and sampler under Settings and press **Remember steps, CFG and files for this model**; from then on they are applied whenever you choose that model.
 - Choosing a model without remembered settings usually leaves steps and CFG as they are. They change to the workflow author's 40 steps and CFG 3.5 in two cases: the new model is DaSiWa, or the one before it had remembered settings.

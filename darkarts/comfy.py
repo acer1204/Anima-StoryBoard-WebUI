@@ -16,7 +16,9 @@ NO_ADDRESS = "還沒設定 ComfyUI 的位址。請到「設定」頁最上面的
 
 
 class ComfyError(Exception):
-    pass
+    def __init__(self, text: str, status: int = 0):
+        super().__init__(text)
+        self.status = status       # of the answer, 0 without one
 
 
 def address(text: Any) -> str:
@@ -80,7 +82,7 @@ class Comfy:
         try:
             async with self.session.get((url or self.url) + path, timeout=aiohttp.ClientTimeout(total=seconds, connect=4)) as r:
                 if r.status != 200:
-                    raise ComfyError(f"ComfyUI 回應 {r.status}")
+                    raise ComfyError(f"ComfyUI 回應 {r.status}", r.status)
                 return await r.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error
@@ -91,17 +93,17 @@ class Comfy:
         if not (url or self.url):
             raise ComfyError(NO_ADDRESS)
 
-    async def post(self, path: str, body: Any) -> Any:
+    async def post(self, path: str, body: Any, headers: dict[str, str] | None = None) -> Any:
         self.need()
         try:
-            async with self.session.post(self.url + path, json=body) as r:
+            async with self.session.post(self.url + path, json=body, headers=headers) as r:
                 text = await r.text()
                 try:
                     data = json.loads(text) if text else {}
                 except ValueError:
                     data = {}
                 if r.status != 200:
-                    raise ComfyError(explain(data) if path == "/prompt" else f"ComfyUI 回應 {r.status}")
+                    raise ComfyError(explain(data) if path == "/prompt" else f"ComfyUI 回應 {r.status}", r.status)
                 return data
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error

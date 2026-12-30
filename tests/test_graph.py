@@ -153,21 +153,62 @@ class OnlyAnima(unittest.TestCase):
             async def get(self, path):
                 if path.startswith("/object_info/"):
                     names = {"UNETLoader": ("unet_name", ["krea2\\k.safetensors", "anima\\a.safetensors", "x\\animated.safetensors", "misc\\b.safetensors"]),
-                             "LoraLoader": ("lora_name", ["Anima\\l.safetensors", "MiniMax H3\\NSFW_ANIME.safetensors", "misc\\c.safetensors", "Anima\\wrong.safetensors"]),
+                             "LoraLoader": ("lora_name", ["Anima\\l.safetensors", "MiniMax H3\\NSFW_ANIME.safetensors", "misc\\c.safetensors", "Anima\\wrong.safetensors", "link\\c.safetensors"]),
                              "CLIPLoader": ("clip_name", ["anima\\qwen_3_06b_base.safetensors", "qwen_3_8b.safetensors", "umt5.safetensors"]),
                              "VAELoader": ("vae_name", ["flux2-vae.safetensors", "qwen_image_vae.safetensors"])}
                     node = path.rsplit("/", 1)[-1]
                     key, files = names.get(node, ("none", []))
                     return {node: {"input": {"required": {key: [files]}}}}
-                if "/loras/" in path:
-                    return {"items": [{"file_path": "E:/m/misc/c.safetensors", "base_model": "Anima"}, {"file_path": "E:/m/Anima/wrong.safetensors", "base_model": "Krea 2"}]}
-                return {"items": [{"file_path": "E:/m/misc/b.safetensors", "base_model": "Anima"}]}
+                self.asked = getattr(self, "asked", 0) + 1
+                if self.asked < 4:      # it has just started and still reads the folders
+                    return {"items": [], "page": 1, "pages": 1, "scanning": True}
+                def card(folder, name, base, **more):
+                    return {"id": name, "folder": folder, "file_name": name + ".safetensors", "name": name, "title": name, "base_model": base, "root_index": 0,
+                            "trigger_words": [], "nsfw_level": 0, "preview": None} | more
+                rows = {"diffusion_models": [[card("misc", "b", "Anima", preview={"url": "models/b/preview?v=2", "full_url": "models/b/preview?full=1&v=2", "type": "video"})]],
+                        "loras": [[card("misc", "c", "Anima", title="Sea", trigger_words=[" waves, ", ""], nsfw_level=4, preview={"url": "models/c/preview?v=1", "full_url": "models/c/preview?full=1&v=1", "type": "image"}),
+                                   card("misc", "c", "Krea 2", root_index=1)], [card("Anima", "wrong", "Krea 2")]]}[re.search(r"category=(\w+)", path)[1]]
+                page = int(re.search(r"&page=(\d+)", path)[1])
+                return {"items": rows[page - 1], "page": page, "pages": len(rows), "scanning": False}
         c = catalog.Catalog(Comfy())
         asyncio.run(c.load())
+        self.assertEqual(c.manager, "ok")
+        self.assertEqual(c.loras, [
+            {"name": "Anima\\l.safetensors", "label": "l", "title": "l", "folder": "Anima", "base": "", "words": [], "preview": False, "adult": False},
+            {"name": "misc\\c.safetensors", "label": "c", "title": "Sea", "folder": "misc", "base": "Anima", "words": ["waves"], "preview": True, "adult": True},
+            {"name": "link\\c.safetensors", "label": "c", "title": "Sea", "folder": "link", "base": "Anima", "words": ["waves"], "preview": True, "adult": True}])
+        self.assertEqual(c.previews, {"lmisc\\c.safetensors": "/api/lmp/models/c/preview?v=1", "llink\\c.safetensors": "/api/lmp/models/c/preview?v=1", "mmisc\\b.safetensors": "/api/lmp/models/b/preview?full=1&v=2"})
         self.assertEqual(c.options["model"], ["anima\\a.safetensors", "misc\\b.safetensors"])
         self.assertEqual([m["name"] for m in c.models], c.options["model"])
-        self.assertEqual(c.options["lora"], ["Anima\\l.safetensors", "misc\\c.safetensors"])
+        self.assertEqual(c.options["lora"], ["Anima\\l.safetensors", "misc\\c.safetensors", "link\\c.safetensors"])
         self.assertEqual((c.options["clip"], c.options["vae"]), (["anima\\qwen_3_06b_base.safetensors"], ["qwen_image_vae.safetensors"]))
+
+    def test_without_manager(self):
+        """The lists come from ComfyUI itself; LoRA Manager Plus only adds pictures and words."""
+        from darkarts.comfy import ComfyError
+        asked = []
+
+        class Comfy:
+            def __init__(self, answer):
+                self.answer = answer
+
+            async def get(self, path):
+                if path.startswith("/object_info/"):
+                    return {"LoraLoader": {"input": {"required": {"lora_name": [["Anima\\l.safetensors"]]}}}} if path.endswith("/LoraLoader") else {}
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+
+            async def post(self, path, body, headers=None):
+                asked.append((path, body, headers))
+                raise ComfyError("", 404)
+        busy = {"items": [], "pages": 1, "scanning": True}
+        for answer, manager in ((ComfyError("", 404), "none"), (ComfyError("", 401), "login"), ({}, "none"), ([], "none"), (None, "none"), (busy, "busy")):
+            c = catalog.Catalog(Comfy(answer))
+            asyncio.run(c.rescan())
+            asyncio.run(c.load(wait=.3))
+            self.assertEqual((c.manager, [x["name"] for x in c.loras], c.previews), (manager, ["Anima\\l.safetensors"], {}), answer)
+        self.assertEqual(asked[:2], [("/api/lmp/scan", {"category": k}, {"X-LMP": "1"}) for k in ("loras", "diffusion_models")])
 
 
 class Checks(unittest.TestCase):

@@ -231,7 +231,7 @@ export const refreshButton = text => h('button', { type: 'button', class: 'refre
     const found = await api('/api/refresh', { method: 'POST', body: {} });
     await load(false);
     toast(found.new.length ? t`找到 ${found.new.length} 個新的：${found.new.slice(0, 3).join(t`、`)}${found.new.length > 3 ? '…' : ''}`
-      : t`沒有新的檔案（${found.loras} 個 LoRA、${found.models} 個模型）。這裡只列 Anima 的檔案：放在名稱有 anima 的資料夾，或在 LoRA Manager 標示為 Anima`);
+      : t`沒有新的檔案（${found.loras} 個 LoRA、${found.models} 個模型）。這裡只列 Anima 的檔案：放在名稱有 anima 的資料夾，或到 ComfyUI 的「LoRA 管理」把基礎模型改成 Anima`);
   } catch (error) { fail(error); }
   reading = false;
   emit('redraw');
@@ -270,8 +270,17 @@ function cards(close) {
     !menu && refreshButton(t`重新整理`),
     !menu && !close && h('button', { type: 'button', onclick: editGroups }, t`管理分類`),
     menu && h('button', { type: 'button', class: close ? '' : 'primary', onclick: () => editSet({}) }, icon('plus'), t`新增選單`)),
+  !menu && managerNote(),
   !menu && groupChips(view.group, g => { view.group = g; emit('redraw'); }),
   box, !menu && !close && bar];
+}
+
+/** Why preview pictures and trigger words are missing. */
+function managerNote() {
+  const text = D.manager === 'none' ? t`這裡沒有預覽圖和觸發詞，因為 ComfyUI 還沒有安裝 ComfyUI-CivitAI-Manager-Plus。名稱和資料夾都沒有 anima 的檔案也不會列出。`
+    : D.manager === 'login' ? t`這裡沒有預覽圖和觸發詞，因為 ComfyUI 的「LoRA 管理」設了密碼。名稱和資料夾都沒有 anima 的檔案也不會列出。`
+      : D.manager === 'busy' ? t`ComfyUI 的「LoRA 管理」還在讀取檔案，有些預覽圖和觸發詞還沒出現。過一會兒再按「重新整理」。` : '';
+  return text && h('p', { class: 'muted' }, text);
 }
 
 export const page = () => h('div', { class: 'sheet', data: { view: view.tab } }, cards());

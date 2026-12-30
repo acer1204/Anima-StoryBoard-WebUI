@@ -1,8 +1,9 @@
-"""What is installed: models, LoRAs and the allowed values, asked from ComfyUI and its LoRA Manager."""
+"""What is installed: models, LoRAs and the allowed values, asked from ComfyUI and its LoRA Manager Plus."""
 from __future__ import annotations
 
 import asyncio
 import re
+import time
 from typing import Any
 
 from .comfy import ComfyError
@@ -18,10 +19,12 @@ LISTS = {
 }
 NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes",
           "ModelPatchTorchSettings": "ComfyUI-KJNodes"}
+MANAGER = "/api/lmp/"      # LoRA Manager Plus, the node pack ComfyUI-CivitAI-Manager-Plus
+ADULT = 4                  # CivitAI's level of a picture from which it is blurred
 
 
 def is_anima(name: str, base: str = "") -> bool:
-    """This page is for Anima only. LoRA Manager's base model decides; without one, the folder or file name does."""
+    """This page is for Anima only. LoRA Manager Plus' base model decides; without one, the folder or file name does."""
     return "anima" in re.sub(r"animat\w*", "", (base or name).lower())
 
 
@@ -57,9 +60,13 @@ class Catalog:
         self.library: dict[str, Any] = {}
         self.previews: dict[str, str] = {}
         self.missing: list[str] = []
+        self.manager = ""      # LoRA Manager Plus: "ok", "none" (not installed), "login" (it wants a password), "busy" (it still reads the files) or "" (not asked yet)
         self.lock = asyncio.Lock()
 
-    async def load(self, force: bool = False) -> None:
+    async def load(self, force: bool = False, wait: float = 15) -> None:
+        """`wait`: seconds for LoRA Manager Plus to finish reading the model folders."""
+        if self.options and not force:      # also while the lists are being read again
+            return
         async with self.lock:
             if self.options and not force:
                 return
@@ -73,9 +80,10 @@ class Catalog:
             options = {key: choices(info, *where) for key, where in LISTS.items()}
             self.missing = sorted({pack for node, pack in NEEDED.items() if node not in info})
             library, details, checkpoints = await asyncio.gather(
-                self._library(), self._manager("loras"), self._manager("checkpoints"))
+                self._library(), self._manager("loras", wait), self._manager("diffusion_models", wait))
+            self.manager = max(details[0], checkpoints[0], key=("ok", "busy", "none", "login").index)
             previews: dict[str, str] = {}
-            for kind, key, known in (("m", "model", checkpoints), ("l", "lora", details)):
+            for kind, key, known in (("m", "model", checkpoints[1]), ("l", "lora", details[1])):
                 found = [e for e in (self._entry(kind, n, known, previews) for n in options[key]) if is_anima(e["name"], e["base"])]
                 options[key] = [e["name"] for e in found]
                 setattr(self, key + "s", found)
@@ -84,13 +92,13 @@ class Catalog:
             self.previews, self.library, self.options = previews, library, options
 
     async def rescan(self) -> None:
-        """Lets LoRA Manager look for new files first, so that they come with name, picture and trigger words."""
+        """Lets LoRA Manager Plus look for new files first; _manager() waits until it has."""
         async def one(kind: str) -> None:
             try:
-                await self.comfy.get(f"/api/lm/{kind}/scan", 120)
-            except Exception:
+                await self.comfy.post(f"{MANAGER}scan", {"category": kind}, {"X-LMP": "1"})
+            except ComfyError:
                 pass     # it is optional; the file lists are read from ComfyUI itself
-        await asyncio.gather(one("loras"), one("checkpoints"))
+        await asyncio.gather(one("loras"), one("diffusion_models"))
 
     async def _library(self) -> dict[str, Any]:
         try:
@@ -98,34 +106,46 @@ class Catalog:
         except Exception:
             return {}
 
-    async def _manager(self, kind: str) -> dict[str, dict[str, Any]]:
-        """LoRA Manager is optional: without it the page has no preview pictures and no trigger words."""
+    async def _manager(self, kind: str, wait: float) -> tuple[str, dict[str, dict[str, Any]]]:
+        """LoRA Manager Plus is optional: without it the page has no preview pictures and no trigger words."""
         found: dict[str, dict[str, Any]] = {}
+        page = pages = 1
+        state = "ok"
+        until = time.monotonic() + wait
         try:
-            page = pages = 1
             while page <= pages:
-                answer = await self.comfy.get(f"/api/lm/{kind}/list?page={page}&page_size=100")
-                pages = answer.get("total_pages") or 1
-                for item in answer.get("items", []):
-                    found[norm(item.get("file_path", ""))] = item
+                answer = await self.comfy.get(f"{MANAGER}models?category={kind}&sort=name&order=asc&page_size=200&page={page}")
+                if answer["scanning"] and time.monotonic() < until:
+                    page = 1
+                    await asyncio.sleep(.25)
+                    continue
+                if answer["scanning"]:
+                    state = "busy"
+                pages = answer["pages"]
+                for item in answer["items"]:
+                    name = norm(f"{item['folder']}/{item['file_name']}".lstrip("/"))
+                    if name not in found or item["root_index"] < found[name]["root_index"]:       # ComfyUI takes the first folder, too
+                        found[name] = item
                 page += 1
-        except Exception:
-            pass
-        return found
+        except ComfyError as error:
+            return "login" if error.status == 401 else "none", {}
+        except (KeyError, TypeError, ValueError):      # another program answers there
+            return "none", {}
+        return state, found
 
     @staticmethod
     def _entry(kind: str, name: str, details: dict[str, dict[str, Any]], previews: dict[str, str]) -> dict[str, Any]:
-        tail = "/" + norm(name)
-        item = next((v for k, v in details.items() if k.endswith(tail)), None)
-        if item is None:   # LoRA Manager lists a file that exists twice only once
-            file = "/" + tail.rsplit("/", 1)[-1]
-            item = next((v for k, v in details.items() if k.endswith(file)), {})
-        civitai = item.get("civitai") or {}
-        if item.get("preview_url"):
-            previews[kind + name] = item["preview_url"]
-        base = "" if item.get("base_model") == "Unknown" else item.get("base_model") or ""
+        item = details.get(norm(name))
+        if item is None:       # a file that two paths lead to is listed under one of them only
+            same = [v for k, v in details.items() if k.rsplit("/", 1)[-1] == norm(name).rsplit("/", 1)[-1]]
+            item = same[0] if len(same) == 1 else {}
+        preview = item.get("preview") or {}
+        picture = preview.get("full_url" if preview.get("type") == "video" else "url")       # a small still picture, but a video plays on the page
+        if picture:
+            previews[kind + name] = MANAGER + picture
         folder = re.split(r"[\\/]", name)[:-1]
-        return {"name": name, "label": label(name), "title": item.get("model_name") or label(name), "folder": "/".join(folder),
-                "base": base,
-                "words": [w.strip().strip(",") for w in civitai.get("trainedWords") or [] if w and w.strip()],
-                "preview": bool(item.get("preview_url")), "adult": (item.get("preview_nsfw_level") or 0) >= 4}
+        title = item.get("title")
+        return {"name": name, "label": label(name), "title": title if title and title != item["name"] else label(name), "folder": "/".join(folder),
+                "base": item.get("base_model") or "",
+                "words": [w.strip().strip(",") for w in item.get("trigger_words") or [] if w and w.strip()],
+                "preview": bool(picture), "adult": (item.get("nsfw_level") or 0) >= ADULT}

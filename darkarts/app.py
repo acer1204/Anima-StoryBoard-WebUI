@@ -429,7 +429,7 @@ class App:
         author, start = settings.defaults(self.catalog.options)
         return web.json_response({
             "version": VERSION, "connection": self.connection(self.own(request)), "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
-            "models": self.catalog.models, "loras": self.catalog.loras,
+            "models": self.catalog.models, "loras": self.catalog.loras, "manager": self.catalog.manager,
             "menu": self.store.read("menu", {"groups": [], "items": []}), "sets": self.store.read("sets", []), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
             "recent": [self.job(r) for r in self.store.recent(30)]})
@@ -437,7 +437,7 @@ class App:
     async def refresh(self, _: web.Request) -> web.Response:
         before = {m["name"] for m in self.catalog.models + self.catalog.loras}
         await self.catalog.rescan()
-        await self.catalog.load(force=True)
+        await self.catalog.load(force=True, wait=120)
         await self.tell("reload")
         return web.json_response({"new": [m["title"] for m in self.catalog.models + self.catalog.loras if m["name"] not in before],
                                   "models": len(self.catalog.models), "loras": len(self.catalog.loras)})
@@ -620,9 +620,9 @@ class App:
         return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     async def preview(self, request: web.Request) -> web.Response:
-        """A model's or LoRA's picture from LoRA Manager. Only names from the list are looked up."""
+        """A model's or LoRA's picture from LoRA Manager Plus. Only names from the list are looked up."""
         url = self.catalog.previews.get(request.query.get("kind", "l") + request.query.get("name", ""))
-        if not url or not url.startswith("/api/lm/previews"):
+        if not url:
             raise web.HTTPNotFound()
         data, kind = await self.comfy.fetch(url)
         return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})

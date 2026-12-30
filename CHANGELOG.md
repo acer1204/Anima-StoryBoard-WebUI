@@ -1,5 +1,12 @@
 # 更新紀錄
 
+## v1.13.00（2026-12-30）
+
+- LoRA 和模型的預覽圖、名稱、觸發詞改由 [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) 提供，不再使用 ComfyUI-Lora-Manager。以前的資料會直接沿用。
+- 更新後要先在 ComfyUI 安裝它。還沒安裝或它設了密碼時，「LoRA」頁的「所有檔案」會說明為什麼沒有預覽圖；名稱或資料夾有「anima」的檔案還是可以選和生成。
+- LoRA 卡片改讀縮小的預覽圖，載入比較快。
+- README（中文和英文）的安裝說明一起更新。
+
 ## v1.12.01（2026-12-29）
 
 - README（中文和英文）改寫安裝說明，分成五步：準備、節點包、模型、啟動、ComfyUI 位址。
