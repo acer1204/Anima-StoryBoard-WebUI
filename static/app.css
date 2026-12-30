@@ -17,7 +17,7 @@ button.link{background:none;border:0;color:var(--gold);padding:4px 6px;min-heigh
 .icon-button{padding:0;width:38px;background:none;border-color:transparent;flex:none}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-input[type=text],input[type=search],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 11px;min-height:38px}
+input[type=text],input[type=password],input[type=search],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:8px 11px;min-height:38px}
 textarea{resize:vertical;line-height:1.5}
 ::placeholder{color:#7d7468}
 .num{width:74px!important;text-align:center;padding:4px!important}
@@ -151,7 +151,7 @@ progress::-webkit-progress-bar{background:var(--raise)}progress::-webkit-progres
 
 .settings{columns:2 420px;column-gap:18px;width:100%;max-width:1240px;margin:0 auto}
 .group{break-inside:avoid;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}.group>h2+.muted{margin-top:-8px}
-.link-state{display:flex;align-items:center;gap:8px;font-size:14px}.link-state::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--red)}.link-state.good::before{background:#7fb36a}.link-answer{overflow-wrap:anywhere;font-size:14px}.group .row input[type=text]{flex:1;min-width:0}
+.link-state{display:flex;align-items:center;gap:8px;font-size:14px}.link-state::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--red)}.link-state.good::before{background:#7fb36a}.link-answer{overflow-wrap:anywhere;font-size:14px}.group .row input:is([type=text],[type=password]){flex:1;min-width:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>*{min-width:0}
 .grid{--tall:230px;display:flex;flex-wrap:wrap;gap:10px}.grid[data-size=small]{--tall:140px}.grid[data-size=large]{--tall:360px}.bar .segments{flex:none}
 .grid button{padding:0;flex:none;height:var(--tall);min-width:44px;max-width:100%;overflow:hidden;scroll-margin-top:10px}.grid img{width:100%;height:100%;object-fit:contain}.grid p{width:100%}

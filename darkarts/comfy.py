@@ -6,6 +6,7 @@ import json
 import re
 import unicodedata
 import uuid
+from contextlib import suppress
 from typing import Any, Awaitable, Callable
 from urllib.parse import urlsplit
 
@@ -13,6 +14,8 @@ import aiohttp
 
 
 NO_ADDRESS = "還沒設定 ComfyUI 的位址。請到「設定」頁最上面的「ComfyUI 連線」填上。"
+
+MANAGER = "/api/lmp/"      # LoRA Manager Plus, the node pack ComfyUI-CivitAI-Manager-Plus
 
 
 class ComfyError(Exception):
@@ -56,13 +59,47 @@ class Comfy:
         self.on_event = on_event
         self.online = False
         self.session: aiohttp.ClientSession | None = None
+        self.logins: dict[str, str] = {}      # address of a ComfyUI -> cookie of LoRA Manager Plus, when that has a password
 
     async def start(self) -> None:
-        self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30, connect=4))
+        self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30, connect=4), cookie_jar=aiohttp.DummyCookieJar())
 
     async def close(self) -> None:
         if self.session:
             await self.session.close()
+
+    def signed(self, path: str) -> dict[str, Any]:
+        """The login goes to LoRA Manager Plus of the ComfyUI it came from, nowhere else."""
+        cookie = self.logins.get(self.url) if path.startswith(MANAGER) else None
+        return {"headers": {"Cookie": cookie}, "allow_redirects": False} if cookie else {}
+
+    async def sign_in(self, password: str) -> None:
+        """Exchanges the password of LoRA Manager Plus for its cookie. The password itself is not kept."""
+        self.need()
+        try:
+            async with self.session.post(f"{self.url}{MANAGER}access/login", json={"password": password}, headers={"X-LMP": "1"}, allow_redirects=False) as r:
+                try:
+                    data = json.loads(await r.text())
+                except ValueError:
+                    data = {}
+                cookie = next((c for c in r.cookies.values() if c.key.startswith("lmp_session")), None)
+                if r.status == 200 and cookie:
+                    self.logins[self.url] = f"{cookie.key}={cookie.value}"
+                    return
+        except (aiohttp.ClientError, asyncio.TimeoutError) as error:
+            raise ComfyError("連不到 ComfyUI，請先啟動它。") from error
+        reason = data.get("error") if isinstance(data, dict) else None
+        if reason == "wrong_password":
+            raise ComfyError("密碼不對。")
+        if reason == "too_many_tries":
+            raise ComfyError(f"試太多次了，請等 {(data.get('params') or {}).get('seconds', 30)} 秒再試。")
+        if reason != "no_password":       # it has been removed: nothing to sign in to
+            raise ComfyError(f"「LoRA 管理」不接受登入（{r.status}）。")
+
+    async def sign_out(self) -> None:
+        with suppress(ComfyError):
+            await self.post(f"{MANAGER}access/logout", {}, {"X-LMP": "1"})
+        self.logins.pop(self.url, None)
 
     async def probe(self, url: str) -> dict[str, Any]:
         """Asks a ComfyUI at any address who it is."""
@@ -80,7 +117,7 @@ class Comfy:
     async def get(self, path: str, seconds: float = 30, url: str = "") -> Any:
         self.need(url)
         try:
-            async with self.session.get((url or self.url) + path, timeout=aiohttp.ClientTimeout(total=seconds, connect=4)) as r:
+            async with self.session.get((url or self.url) + path, timeout=aiohttp.ClientTimeout(total=seconds, connect=4), **({} if url else self.signed(path))) as r:
                 if r.status != 200:
                     raise ComfyError(f"ComfyUI 回應 {r.status}", r.status)
                 return await r.json(content_type=None)
@@ -95,8 +132,9 @@ class Comfy:
 
     async def post(self, path: str, body: Any, headers: dict[str, str] | None = None) -> Any:
         self.need()
+        signed = self.signed(path)
         try:
-            async with self.session.post(self.url + path, json=body, headers=headers) as r:
+            async with self.session.post(self.url + path, json=body, **{**signed, "headers": {**(headers or {}), **signed.get("headers", {})}}) as r:
                 text = await r.text()
                 try:
                     data = json.loads(text) if text else {}
@@ -128,9 +166,9 @@ class Comfy:
     async def fetch(self, path: str, params: dict[str, str] | None = None) -> tuple[bytes, str]:
         self.need()
         try:
-            async with self.session.get(self.url + path, params=params) as r:
+            async with self.session.get(self.url + path, params=params, **self.signed(path)) as r:
                 if r.status != 200:
-                    raise ComfyError("找不到這個檔案，可能已被移走或刪除。")
+                    raise ComfyError("找不到這個檔案，可能已被移走或刪除。", r.status)
                 return await r.read(), r.content_type
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到 ComfyUI，請先啟動它。") from error

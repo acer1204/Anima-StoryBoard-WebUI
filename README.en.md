@@ -48,7 +48,7 @@ Do these five steps once. After that, just start ComfyUI and double-click `start
 |---|---|---|
 | [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | Required | Prompt, LoRAs, size, upscaling, saving |
 | [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | Required | Speed settings of the model |
-| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | Recommended | Preview pictures, names and trigger words of LoRAs |
+| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | Recommended | Preview pictures, names and trigger words of LoRAs. If you already use [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager), you can keep it instead |
 
 They all go into the `custom_nodes` folder of ComfyUI. Open a command prompt and paste these lines. In the first one keep `cd /d` and replace only the path with your own `custom_nodes` folder:
 
@@ -114,9 +114,9 @@ ComfyUI
 ```
 
 - Other subfolders work too, as files are found by name. So please do not rename them.
-- Only Anima models and LoRAs are listed: the base model shown by ComfyUI-CivitAI-Manager-Plus decides; without one, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
+- Only Anima models and LoRAs are listed: the base model shown by the LoRA manager decides; without one, the folder or file name must contain "anima". So please put your files in a folder with "anima" in its name.
 - If a LoRA you downloaded yourself has no preview picture and no trigger words, press **LoRA Manager** at the top of ComfyUI and then **Refresh**: it fetches what is missing from CivitAI. Then press **Refresh** on the LoRA page of this program, too. If ComfyUI runs on another computer, a file you have just added may need half a minute before that works.
-- If you give that LoRA Manager page a password, this program can no longer read preview pictures, trigger words and base models. Files with "anima" in their name or folder can still be chosen and used; others are not listed.
+- If you give that LoRA Manager page a password, sign in once: on the computer that runs this program, open Settings as 127.0.0.1 or localhost and use the **LoRA Manager** box. Without that, preview pictures and trigger words cannot be read, and files without "anima" in their name or folder are not listed. The password is not kept, only a login for 90 days. Once signed in, everybody who can open this program sees those preview pictures and trigger words.
 - Without Screen-chanTV, the defaults are those of the workflow author: DaSiWa model, 40 steps, CFG 3.5, RTX upscaling, no LoRA. If WAI-ANIMA is your only model, choose it once at the top of the Generate page.
 - The recommended settings in the table are not filled in for you. Set steps, CFG and sampler under Settings and press **Remember steps, CFG and files for this model**; from then on they are applied whenever you choose that model.
 - Choosing a model without remembered settings usually leaves steps and CFG as they are. They change to the workflow author's 40 steps and CFG 3.5 in two cases: the new model is DaSiWa, or the one before it had remembered settings.
@@ -193,7 +193,7 @@ Behind a reverse proxy, only `allowed_hosts` is needed. The proxy must send `X-F
 
 ## Where your data is
 
-Everything is in `data/`, which is not part of git: `sets.json` (my sets), `menu.json` (LoRA categories and settings), `presets.json` (saved presets), `models.json` (settings remembered per model), `history.db` (gallery), `unsaved/` (pictures not kept yet) and `references/` (pictures of the Reference page).
+Everything is in `data/`, which is not part of git: `sets.json` (my sets), `menu.json` (LoRA categories and settings), `presets.json` (saved presets), `models.json` (settings remembered per model), `history.db` (gallery), `unsaved/` (pictures not kept yet), `references/` (pictures of the Reference page) and `login.json` (the login to LoRA Manager: not the password, but it opens the page, so do not pass it on).
 Pictures you keep are stored by ComfyUI in its own folder `output/image/<date>/`.
 
 ## Where the tags come from

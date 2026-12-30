@@ -77,6 +77,37 @@ function connection(cleanup) {
     h('p', { class: 'muted' }, t`填 ComfyUI 啟動後顯示的位址。圖庫的原圖由 ComfyUI 保管：換成另一台時，舊圖只看得到預覽，換回來就恢復。`));
 }
 
+let secret = '';        // a password that is being typed: it survives a redraw, but not leaving the page
+let refused = null;     // why the last login failed
+const forget = () => { secret = ''; refused = null; };
+on('lang', () => { refused = null; });
+window.addEventListener('hashchange', forget);
+/** Only there when the 「LoRA 管理」 page of ComfyUI has a password. */
+function manager() {
+  if (!D.locked && !D.signed) return null;
+  if (!D.connection.own) return D.manager === 'login' && card(t`LoRA 管理`, t`ComfyUI 的「LoRA 管理」設了密碼，只能在執行 Anima StoryBoard 的那台電腦上登入（用 127.0.0.1 或 localhost 打開這一頁）。`);
+  const send = async (button, password) => {
+    button.disabled = true;
+    refused = null;
+    try {
+      Object.assign(D, await api('/api/manager', { method: 'POST', body: { password } }));
+      secret = '';
+      toast(!password ? t`已登出` : D.signed ? t`已登入` : t`「LoRA 管理」現在沒有密碼，不用登入`);
+    } catch (error) { refused = { text: error.message, online: live.online }; }
+    button.disabled = false;
+    emit('redraw');
+    if (refused) document.querySelector('.settings input[type=password]')?.select();
+  };
+  if (!D.locked) {
+    return card(t`LoRA 管理`, t`ComfyUI 的「LoRA 管理」設了密碼，這裡已經登入。`, h('button', { type: 'button', onclick: e => send(e.target, '') }, t`登出`));
+  }
+  const field = h('input', { type: 'password', autocomplete: 'off', 'aria-label': t`「LoRA 管理」的密碼`, placeholder: t`「LoRA 管理」的密碼`, value: secret, oninput: e => { secret = e.target.value; } });
+  const button = h('button', { type: 'submit' }, t`登入`);
+  return card(t`LoRA 管理`, t`ComfyUI 的「LoRA 管理」設了密碼。在這裡登入，才讀得到預覽圖和觸發詞。密碼不會存下來；90 天後，或改了密碼之後，要再登入一次。`,
+    h('form', { class: 'row', onsubmit: e => { e.preventDefault(); if (field.value && !button.disabled) send(button, field.value); } }, field, button),
+    refused && refused.online === live.online && h('p', { class: 'link-answer warn', role: 'alert' }, refused.text));
+}
+
 export function page(cleanup) {
   const o = D.options;
   const noted = D.notes[S.model];
@@ -84,7 +115,7 @@ export function page(cleanup) {
     try { D.notes = await api('/api/model-notes', { method: 'PUT', body: { model: S.model, values } }); toast(values ? t`記住了，下次選這個模型會自動套用` : t`已忘記`); emit('redraw'); } catch (error) { fail(error); }
   };
   return h('div', { class: 'sheet' }, h('div', { class: 'settings' },
-    connection(cleanup), presets(),
+    connection(cleanup), manager(), presets(),
     card(t`畫圖`, '',
       slider(t`步數`, S.steps, [1, 80, 1], v => set({ steps: Math.round(v) }), t`越多越細，也越慢`),
       slider('CFG', S.cfg, [0, 12, .1], v => set({ cfg: v }), t`多聽提示詞的話。太高顏色會過重`),

@@ -78,6 +78,8 @@ class App:
         self.shelves = json.dumps(shelves, ensure_ascii=False)
         self.sorter = sorter.Sorter(shelves, self.tags, (HERE / "hidden.txt").read_text(encoding="utf-8").split())
         self.comfy = Comfy(config["comfy_url"] or "", self.on_event)
+        logins = self.store.read("login", {})
+        self.comfy.logins = logins if isinstance(logins, dict) else {}
         self.catalog = Catalog(self.comfy)
         self.clients: set[Client] = set()
         self.cancels = 0
@@ -429,7 +431,7 @@ class App:
         author, start = settings.defaults(self.catalog.options)
         return web.json_response({
             "version": VERSION, "connection": self.connection(self.own(request)), "defaults": author, "start": start, "options": self.catalog.options, "problem": problem, "online": self.comfy.online,
-            "models": self.catalog.models, "loras": self.catalog.loras, "manager": self.catalog.manager,
+            "models": self.catalog.models, "loras": self.catalog.loras, **self.manager(self.own(request)),
             "menu": self.store.read("menu", {"groups": [], "items": []}), "sets": self.store.read("sets", []), "presets": self.store.read("presets", []),
             "notes": self.store.read("models", {}), "jobs": [self.public(j) for j in self.live.values()],
             "recent": [self.job(r) for r in self.store.recent(30)]})
@@ -620,11 +622,20 @@ class App:
         return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     async def preview(self, request: web.Request) -> web.Response:
-        """A model's or LoRA's picture from LoRA Manager Plus. Only names from the list are looked up."""
+        """A model's or LoRA's picture from the LoRA manager. Only names from the list are looked up."""
         url = self.catalog.previews.get(request.query.get("kind", "l") + request.query.get("name", ""))
         if not url:
             raise web.HTTPNotFound()
-        data, kind = await self.comfy.fetch(url)
+        try:
+            data, kind = await self.comfy.fetch(url)
+        except ComfyError as error:
+            if error.status == 401 and not self.catalog.locked:       # it has got a password meanwhile, or the login has ended
+                self.catalog.locked = True
+                with suppress(ComfyError):
+                    await self.catalog.load(force=True)
+                    if self.catalog.locked:
+                        await self.tell("reload")
+            raise
         return web.Response(body=data, content_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
     async def history(self, request: web.Request) -> web.Response:
@@ -732,6 +743,27 @@ class App:
                 self.write_address(url)     # nothing else runs between the check, this and the change
                 await self.move(url)
         return web.json_response({**answer, "saved": True, "connection": self.connection(True)})
+
+    def manager(self, own: bool) -> dict[str, Any]:
+        """The LoRA manager's state for the page. signed: its password was given here and is still right."""
+        c = self.catalog
+        return {"manager": c.manager, "locked": c.locked, "signed": own and c.protected and not c.locked and self.comfy.url in self.comfy.logins}
+
+    async def manager_login(self, request: web.Request) -> web.Response:
+        """Signs in to LoRA Manager Plus, or with an empty password out of it."""
+        if not self.own(request):
+            raise Bad("「LoRA 管理」只能在執行 Anima StoryBoard 的那台電腦上登入。")
+        password = (await request.json())["password"]
+        if not isinstance(password, str):
+            raise TypeError
+        async with self.moving:       # the address stays the same meanwhile
+            await (self.comfy.sign_in(password) if password else self.comfy.sign_out())
+            self.store.write("login", self.comfy.logins)
+            (self.store.folder / "login.bak").unlink(missing_ok=True)
+        with suppress(ComfyError):       # ComfyUI was closed just now: the lists are read when it is back
+            await self.catalog.load(force=True)
+        await self.tell("reload")
+        return web.json_response(self.manager(True))
 
     def write_address(self, url: str) -> None:
         """Only this one value of config.json is changed."""
@@ -879,7 +911,7 @@ class App:
         app.add_routes([
             web.get("/", self.index), web.get("/ws", self.socket), web.static("/static", ROOT / "static"),
             web.get("/api/init", self.init), web.post("/api/refresh", self.refresh), web.get("/api/library", self.library), web.get("/api/tags", self.suggest), web.get("/api/picker", self.picker),
-            web.post("/api/sort", self.sort), web.post("/api/connection", self.save_connection), web.post("/api/connection/test", self.test_connection),
+            web.post("/api/sort", self.sort), web.post("/api/connection", self.save_connection), web.post("/api/connection/test", self.test_connection), web.post("/api/manager", self.manager_login),
             web.get("/api/references", self.references), web.post("/api/references", self.add_reference), web.put("/api/references", self.change_reference),
             web.post("/api/references/remove", self.remove_reference), web.get(r"/api/reference/{id:[0-9a-f]{32}}", self.reference_image),
             web.post("/api/words", self.words), web.post("/api/generate", self.generate), web.post("/api/cancel", self.cancel),

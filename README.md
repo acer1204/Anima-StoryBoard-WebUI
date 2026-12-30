@@ -48,7 +48,7 @@
 |---|---|---|
 | [ComfyUI-DaSiWa-Nodes](https://github.com/darksidewalker/ComfyUI-DaSiWa-Nodes) | 必要 | 提示詞、LoRA、尺寸、放大、存檔 |
 | [ComfyUI-KJNodes](https://github.com/kijai/ComfyUI-KJNodes) | 必要 | 模型的加速設定 |
-| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | 建議 | LoRA 的預覽圖、名稱和觸發詞 |
+| [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) | 建議 | LoRA 的預覽圖、名稱和觸發詞。已經在用 [ComfyUI-Lora-Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) 的話，不換也可以 |
 
 節點包都放在 ComfyUI 的 `custom_nodes` 資料夾。打開命令提示字元，貼上這幾行。第一行的 `cd /d` 要保留，只把後面的路徑換成你自己的 `custom_nodes` 資料夾：
 
@@ -114,9 +114,9 @@ ComfyUI
 ```
 
 - 子資料夾可以不同，程式會用檔名找，所以檔名請不要改。
-- 模型和 LoRA 只列出 Anima 的：先看 ComfyUI-CivitAI-Manager-Plus 的「基礎模型」；沒有這項資料時，看資料夾或檔名有沒有「anima」。所以請放進名稱有 anima 的資料夾。
+- 模型和 LoRA 只列出 Anima 的：先看 LoRA 管理外掛的「基礎模型」；沒有這項資料時，看資料夾或檔名有沒有「anima」。所以請放進名稱有 anima 的資料夾。
 - 自己下載的 LoRA 沒有預覽圖和觸發詞時，按 ComfyUI 上方的「LoRA 管理」，再按「重新整理」，它會到 CivitAI 補齊。之後在本程式的「LoRA」頁也按一次「重新整理」。ComfyUI 在另一台電腦時，剛放進去的檔案可能要等半分鐘再按。
-- 給「LoRA 管理」設了密碼的話，本程式就讀不到預覽圖、觸發詞和「基礎模型」。名稱或資料夾有「anima」的檔案還是可以選和生成，其他的不會列出。
+- 給「LoRA 管理」設了密碼的話，在執行本程式的電腦上，用 127.0.0.1 或 localhost 打開「設定」頁，在「LoRA 管理」那一格登入。沒登入就讀不到預覽圖和觸發詞，名稱和資料夾都沒有「anima」的檔案也不會列出。密碼不會存下來，只留下 90 天的登入。登入以後，打得開本程式的人都看得到這些預覽圖和觸發詞。
 - 沒有 Screen-chanTV 時，預設改用工作流作者的設定：DaSiWa 模型、40 步、CFG 3.5、RTX 放大，不加 LoRA。只裝 WAI-ANIMA 的話，第一次要在「生成」頁最上面選一次模型。
 - 表格裡的建議設定要自己填：到「設定」調好步數、CFG 和取樣器，按「記住這個模型的步數、CFG 和檔案」，之後選到這個模型就會自動套用。
 - 換到沒有記住設定的模型時，步數和 CFG 通常不變。有兩種情況會改成工作流作者的 40 步、CFG 3.5：選的是 DaSiWa，或是從記住過設定的模型換過來。
@@ -193,7 +193,7 @@ ComfyUI
 
 ## 資料放在哪
 
-`data/`：`sets.json` 是我的選單，`menu.json` 是 LoRA 的分類和設定，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖，`references/` 是參考頁的圖。這個資料夾不會進 git。
+`data/`：`sets.json` 是我的選單，`menu.json` 是 LoRA 的分類和設定，`presets.json` 是常用設定，`models.json` 是各模型記住的設定，`history.db` 是圖庫，`unsaved/` 是還沒存的圖，`references/` 是參考頁的圖，`login.json` 是「LoRA 管理」的登入（不是密碼，但可以用來登入，不要給別人）。這個資料夾不會進 git。
 存到圖庫的圖片由 ComfyUI 放在它的 `output/image/日期/`。
 
 ## 標籤從哪裡來

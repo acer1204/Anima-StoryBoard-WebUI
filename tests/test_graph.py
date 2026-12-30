@@ -159,6 +159,8 @@ class OnlyAnima(unittest.TestCase):
                     node = path.rsplit("/", 1)[-1]
                     key, files = names.get(node, ("none", []))
                     return {node: {"input": {"required": {key: [files]}}}}
+                if path == "/api/lmp/config":
+                    return {"access": "full", "has_password": False}
                 self.asked = getattr(self, "asked", 0) + 1
                 if self.asked < 4:      # it has just started and still reads the folders
                     return {"items": [], "page": 1, "pages": 1, "scanning": True}
@@ -189,26 +191,93 @@ class OnlyAnima(unittest.TestCase):
         asked = []
 
         class Comfy:
-            def __init__(self, answer):
-                self.answer = answer
+            def __init__(self, answer, config):
+                self.answer, self.config = answer, config
 
-            async def get(self, path):
+            async def get(self, path, seconds=30):
                 if path.startswith("/object_info/"):
                     return {"LoraLoader": {"input": {"required": {"lora_name": [["Anima\\l.safetensors"]]}}}} if path.endswith("/LoraLoader") else {}
+                if path.startswith("/api/lm/"):
+                    raise ComfyError("", 404)
                 if isinstance(self.answer, Exception):
                     raise self.answer
+                if path == "/api/lmp/config":
+                    return self.config
                 return self.answer
 
             async def post(self, path, body, headers=None):
                 asked.append((path, body, headers))
                 raise ComfyError("", 404)
         busy = {"items": [], "pages": 1, "scanning": True}
-        for answer, manager in ((ComfyError("", 404), "none"), (ComfyError("", 401), "login"), ({}, "none"), ([], "none"), (None, "none"), (busy, "busy")):
-            c = catalog.Catalog(Comfy(answer))
+        full = {"access": "full", "has_password": False}
+        for answer, config, manager in ((ComfyError("", 404), None, "none"), ({}, {"access": "login"}, "login"), (ComfyError("", 401), full, "none"), ({}, {}, "none"), ([], [], "none"), (None, None, "none"),
+                                        ({}, full, "none"), (busy, full, "busy")):
+            c = catalog.Catalog(Comfy(answer, config))
             asyncio.run(c.rescan())
             asyncio.run(c.load(wait=.3))
             self.assertEqual((c.manager, [x["name"] for x in c.loras], c.previews), (manager, ["Anima\\l.safetensors"], {}), answer)
         self.assertEqual(asked[:2], [("/api/lmp/scan", {"category": k}, {"X-LMP": "1"}) for k in ("loras", "diffusion_models")])
+
+    def test_older_manager(self):
+        """ComfyUI-Lora-Manager answers when LoRA Manager Plus is missing or locked."""
+        from darkarts.comfy import ComfyError
+        scans = []
+
+        class Comfy:
+            def __init__(self, plus, states=("complete",)):
+                self.plus, self.states = plus, list(states)
+
+            async def get(self, path, seconds=30):
+                if path.startswith("/object_info/"):
+                    return {"LoraLoader": {"input": {"required": {"lora_name": [["Anima\\l.safetensors", "misc\\c.safetensors", "Anima\\v1.safetensors"]]}}}} if path.endswith("/LoraLoader") else {}
+                if path == "/api/lmp/config" and self.plus:
+                    return {"access": self.plus}
+                if path.startswith("/api/lmp/"):
+                    raise ComfyError("", 401 if self.plus else 404)
+                if path.startswith("/api/lm/init-status"):
+                    return {"status": self.states.pop(0) if len(self.states) > 1 else self.states[0]}
+                if self.states[0] != "complete" and "/list" in path:       # as the real one does while it reads the files
+                    return {"items": [], "total_pages": 0}
+                if path.endswith("/scan"):
+                    scans.append(path)
+                    return {}
+                if path.startswith("/api/lm/checkpoints/list"):
+                    return {"items": [], "total_pages": 0}
+                page = int(re.search(r"/api/lm/loras/list\?page=(\d+)", path)[1])
+                return {"total_pages": 2, "items": [
+                    [{"file_path": "E:/models/loras/misc/c.safetensors", "folder": "misc", "file_name": "c", "model_name": "Sea", "base_model": "Anima", "preview_nsfw_level": 4,
+                      "preview_url": "/api/lm/previews?path=c.png", "civitai": {"trainedWords": [" waves, ", ""]}}],
+                    [{"file_path": "E:/models/loras/Anima/l.safetensors", "folder": "Anima", "file_name": "l", "model_name": "", "base_model": "Unknown", "preview_url": "", "civitai": None},
+                     {"file_path": "E:/models/loras/Anima/v1.safetensors", "folder": "Anima", "file_name": "v1", "base_model": "Krea 2", "preview_url": "http://elsewhere/x.png"}]][page - 1]}
+
+            async def post(self, path, body, headers=None):
+                scans.append(path)
+                raise ComfyError("", 403)
+        for plus in ("", "login"):
+            c = catalog.Catalog(Comfy(plus))
+            asyncio.run(c.rescan())
+            asyncio.run(c.load())
+            self.assertEqual((c.manager, c.locked), ("old", bool(plus)))
+            self.assertEqual(c.loras, [
+                {"name": "Anima\\l.safetensors", "label": "l", "title": "l", "folder": "Anima", "base": "", "words": [], "preview": False, "adult": False},
+                {"name": "misc\\c.safetensors", "label": "c", "title": "Sea", "folder": "misc", "base": "Anima", "words": ["waves"], "preview": True, "adult": True}])
+            self.assertEqual(c.previews, {"lmisc\\c.safetensors": "/api/lm/previews?path=c.png"})
+        self.assertEqual(scans, ["/api/lm/loras/scan", "/api/lm/checkpoints/scan"] * 2)
+        # it still reads its files: waited for, or said so
+        c = catalog.Catalog(Comfy("", ["initializing"] * 4 + ["complete"]))
+        asyncio.run(c.load(wait=5))
+        self.assertEqual((c.manager, len(c.loras)), ("old", 2))
+        for state in ("initializing", "awaiting_first_scan"):
+            c = catalog.Catalog(Comfy("", [state]))
+            asyncio.run(c.load(wait=.3))
+            self.assertEqual((c.manager, [x["name"] for x in c.loras]), ("busy", ["Anima\\l.safetensors", "Anima\\v1.safetensors"]))
+            # its first scan writes files beside the models: never started from here
+            scans.clear()
+            asyncio.run(c.rescan())
+            self.assertEqual(scans, [])
+        # LoRA Manager Plus is in use but refuses to scan: the other one is left alone
+        asyncio.run(catalog.Catalog(Comfy("read")).rescan())
+        self.assertEqual(scans, ["/api/lmp/scan"] * 2)
 
 
 class Checks(unittest.TestCase):
@@ -525,6 +594,136 @@ class Checks(unittest.TestCase):
         for text in ("", None, "ftp://a", "http://", "a:b", "a:99999", "http://me:secret@a", "a b", "file:///c:/x", "http://a\\b", "這裡:8188"):
             with self.assertRaises(ValueError, msg=text):
                 address(text)
+
+    def test_manager_login(self):
+        """LoRA Manager Plus with a password: its cookie is kept, the password is not, and no other address gets either."""
+        import aiohttp
+        from aiohttp import web
+        from darkarts.app import App
+        seen = []
+
+        def pretended(password):
+            tokens, locked = set(), [True]
+
+            async def handle(request):
+                path = request.path
+                seen.append((request.host, path, request.headers.get("Cookie")))
+                if path == "/system_stats":
+                    return web.json_response({"system": {}})
+                if path == "/ws":
+                    ws = web.WebSocketResponse()
+                    await ws.prepare(request)
+                    async for _ in ws:
+                        pass
+                    return ws
+                if path == "/object_info/LoraLoader":
+                    return web.json_response({"LoraLoader": {"input": {"required": {"lora_name": [["misc\\c.safetensors", "misc\\krea.safetensors"]]}}}})
+                if not path.startswith("/api/lmp/"):
+                    return web.json_response({}, status=200 if path.startswith("/object_info/") else 404)
+                if path == "/api/lmp/access/login":
+                    if (await request.json())["password"] != password or request.headers.get("X-LMP") != "1":
+                        return web.json_response({"ok": False, "error": "wrong_password", "params": {}}, status=403)
+                    answer = web.json_response({"ok": True})
+                    tokens.add("t1")
+                    answer.set_cookie("lmp_session_1", "t1", path="/", httponly=True, samesite="Strict")
+                    return answer
+                inside = not locked[0] or request.cookies.get("lmp_session_1") in tokens
+                if path == "/api/lmp/config":
+                    return web.json_response({"ok": True, "access": "full", "has_password": locked[0]} if inside else {"ok": True, "access": "login"})
+                if not inside:
+                    return web.json_response({"ok": False, "error": "login_needed"}, status=401)
+                if path == "/api/lmp/access/logout":
+                    tokens.clear()
+                    return web.json_response({"ok": True})
+                if path == "/api/lmp/scan":
+                    return web.json_response({"ok": True})
+                if path.endswith("/preview"):
+                    return web.Response(body=b"picture", content_type="image/webp")
+                items = [{"folder": "misc", "file_name": "c.safetensors", "name": "c", "title": "Sea", "base_model": "Anima", "root_index": 0, "trigger_words": ["waves"],
+                          "nsfw_level": 0, "preview": {"url": "models/c/preview?v=1", "type": "image"}},
+                         {"folder": "misc", "file_name": "krea.safetensors", "name": "krea", "title": "Other", "base_model": "Krea 2", "root_index": 0, "trigger_words": [],
+                          "nsfw_level": 0, "preview": {"url": "models/krea/preview?v=1", "type": "image"}}] if request.query["category"] == "loras" else []
+                return web.json_response({"items": items, "pages": 1, "scanning": False})
+            app = web.Application()
+            app.router.add_route("*", "/{path:.*}", handle)
+            return app, tokens, locked
+
+        async def run(folder):
+            runners = []
+
+            async def serve(app):
+                runners.append(web.AppRunner(app, shutdown_timeout=1))
+                await runners[-1].setup()
+                site = web.TCPSite(runners[-1], "127.0.0.1", 0)
+                await site.start()
+                return f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+            (one, tokens, locked), (two, _, _) = pretended("secret word"), pretended("another")
+            first, second = await serve(one), await serve(two)
+            file = folder / "config.json"
+            file.write_text("{}", encoding="utf-8")
+            (folder / "data").mkdir()
+            (folder / "data" / "login.json").write_text("null", encoding="utf-8")       # spoiled by hand
+            config = {"comfy_url": first, "allowed_hosts": ["my.example"]}
+            page = await serve(App(config, folder / "data", file).web())
+            async with aiohttp.ClientSession() as web_page:
+                async def ask(path, body=None, **headers):
+                    async with web_page.request("GET" if body is None else "POST", page + path, json=body, headers=headers) as r:
+                        return r.status, await r.json() if r.content_type == "application/json" else await r.read()
+
+                async def state(**headers):
+                    d = (await ask("/api/init", **headers))[1]
+                    return d["manager"], d["signed"], [x["name"] for x in d["loras"]]
+                picture = "/api/preview?kind=l&name=misc%5Cc.safetensors"
+                self.assertEqual(await state(), ("login", False, []))
+                outside = {"X-Forwarded-For": "203.0.113.9"}
+                for body, headers, text in (({"password": "guess"}, {}, "密碼不對"), ({"password": "secret word"}, outside, "只能在執行"),
+                                            ({"password": "secret word"}, {"Host": "my.example"}, "只能在執行"), ({"password": 5}, {}, "格式不對"), ({}, {}, "格式不對")):
+                    status, answer = await ask("/api/manager", body, **headers)
+                    self.assertGreaterEqual(status, 400)
+                    self.assertIn(text, answer["error"])
+                self.assertEqual((await state())[0], "login")
+                self.assertEqual(await ask("/api/manager", {"password": "secret word"}), (200, {"manager": "ok", "locked": False, "signed": True}))
+                self.assertEqual(await state(), ("ok", True, ["misc\\c.safetensors"]))
+                self.assertEqual((await state(**outside))[1], False)
+                self.assertEqual(await ask(picture), (200, b"picture"))
+                self.assertEqual((await ask("/api/preview?kind=l&name=misc%5Ckrea.safetensors"))[0], 404)       # not in the list
+                self.assertEqual(json.loads((folder / "data" / "login.json").read_text(encoding="utf-8")), {first: "lmp_session_1=t1"})
+                for kept in folder.rglob("*"):
+                    self.assertFalse(kept.is_file() and b"secret word" in kept.read_bytes(), kept)
+                # a start later it is still signed in
+                again = App(config, folder / "data", file)
+                self.assertEqual(again.comfy.logins, {first: "lmp_session_1=t1"})
+                again.store.db.close()
+                # nothing of it goes to another address, and it is there again on the way back
+                self.assertTrue((await ask("/api/connection", {"url": second, "anyway": True}))[1]["saved"])
+                self.assertEqual((await state())[:2], ("login", False))
+                self.assertTrue((await ask("/api/connection", {"url": first, "anyway": True}))[1]["saved"])
+                self.assertEqual((await state())[:2], ("ok", True))
+                self.assertFalse([s for s in seen if s[2] and (s[0] == second.removeprefix("http://") or not s[1].startswith("/api/lmp/"))])
+                # the login has ended
+                async with web_page.ws_connect(page + "/ws") as ws:
+                    while (await ws.receive_json(timeout=5))["type"] != "hello":
+                        pass
+                    tokens.clear()
+                    self.assertEqual((await ask(picture))[0], 502)
+                    while (await ws.receive_json(timeout=5))["type"] != "reload":       # open pages show it at once
+                        pass
+                self.assertEqual((await state())[:2], ("login", False))
+                self.assertEqual((await ask("/api/manager", {"password": "secret word"}))[1]["manager"], "ok")
+                # the password was taken away: nobody is signed in to anything
+                locked[0] = False
+                await ask("/api/refresh", {})
+                self.assertEqual((await state())[:2], ("ok", False))
+                locked[0] = True
+                await ask("/api/refresh", {})
+                self.assertEqual((await state())[:2], ("ok", True))
+                self.assertEqual((await ask("/api/manager", {"password": ""}))[1], {"manager": "login", "locked": True, "signed": False})
+                self.assertEqual((await state(), tokens), (("login", False, []), set()))
+                self.assertFalse((folder / "data" / "login.bak").exists())
+            for runner in reversed(runners):
+                await runner.cleanup()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            asyncio.run(run(Path(folder)))
 
     def test_connection(self):
         """Two ComfyUIs that are only pretended: which of them the page talks to can be changed while it runs."""

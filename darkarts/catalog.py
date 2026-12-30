@@ -1,12 +1,13 @@
-"""What is installed: models, LoRAs and the allowed values, asked from ComfyUI and its LoRA Manager Plus."""
+"""What is installed: models, LoRAs and the allowed values, asked from ComfyUI and its LoRA manager."""
 from __future__ import annotations
 
 import asyncio
 import re
 import time
+from contextlib import suppress
 from typing import Any
 
-from .comfy import ComfyError
+from .comfy import MANAGER, ComfyError
 
 LISTS = {
     "clip": ("CLIPLoader", "clip_name"), "clip_type": ("CLIPLoader", "type"), "vae": ("VAELoader", "vae_name"),
@@ -19,12 +20,14 @@ LISTS = {
 }
 NEEDED = {"DaSiWa_WildcardPresetPromptBuilder": "ComfyUI-DaSiWa-Nodes", "DaSiWa_RTX_UpscalerRefiner": "ComfyUI-DaSiWa-Nodes",
           "ModelPatchTorchSettings": "ComfyUI-KJNodes"}
-MANAGER = "/api/lmp/"      # LoRA Manager Plus, the node pack ComfyUI-CivitAI-Manager-Plus
+OLDER = "/api/lm/"         # ComfyUI-Lora-Manager, asked when LoRA Manager Plus is not there or has a password
+OLD_KIND = {"loras": "loras", "diffusion_models": "checkpoints"}
+STATES = ("ok", "old", "busy", "none", "login")
 ADULT = 4                  # CivitAI's level of a picture from which it is blurred
 
 
 def is_anima(name: str, base: str = "") -> bool:
-    """This page is for Anima only. LoRA Manager Plus' base model decides; without one, the folder or file name does."""
+    """This page is for Anima only. The LoRA manager's base model decides; without one, the folder or file name does."""
     return "anima" in re.sub(r"animat\w*", "", (base or name).lower())
 
 
@@ -60,7 +63,11 @@ class Catalog:
         self.library: dict[str, Any] = {}
         self.previews: dict[str, str] = {}
         self.missing: list[str] = []
-        self.manager = ""      # LoRA Manager Plus: "ok", "none" (not installed), "login" (it wants a password), "busy" (it still reads the files) or "" (not asked yet)
+        # Where pictures and trigger words come from: "ok" (LoRA Manager Plus), "old" (ComfyUI-Lora-Manager), "busy" (one of them
+        # still reads the files), "login" (from nowhere: Plus wants a password), "none" (no manager) or "" (not asked yet)
+        self.manager = ""
+        self.locked = False        # Plus wants a password
+        self.protected = False     # it has one, whether signed in or not
         self.lock = asyncio.Lock()
 
     async def load(self, force: bool = False, wait: float = 15) -> None:
@@ -79,12 +86,20 @@ class Catalog:
                 info.update(answer or {})
             options = {key: choices(info, *where) for key, where in LISTS.items()}
             self.missing = sorted({pack for node, pack in NEEDED.items() if node not in info})
+            plus, protected = await self._plus()
             library, details, checkpoints = await asyncio.gather(
-                self._library(), self._manager("loras", wait), self._manager("diffusion_models", wait))
-            self.manager = max(details[0], checkpoints[0], key=("ok", "busy", "none", "login").index)
+                self._library(), self._details("loras", wait, plus), self._details("diffusion_models", wait, plus))
+            self.manager = max(details[0], checkpoints[0], key=STATES.index)
+            self.locked, self.protected = plus == "login", protected
             previews: dict[str, str] = {}
             for kind, key, known in (("m", "model", checkpoints[1]), ("l", "lora", details[1])):
-                found = [e for e in (self._entry(kind, n, known, previews) for n in options[key]) if is_anima(e["name"], e["base"])]
+                found = []
+                for name in options[key]:
+                    entry, picture = self._entry(name, known)
+                    if is_anima(name, entry["base"]):
+                        found.append(entry)
+                        if picture:
+                            previews[kind + name] = picture
                 options[key] = [e["name"] for e in found]
                 setattr(self, key + "s", found)
             options["clip"] = only(options["clip"], r"qwen_?3_0?\.?6b")
@@ -92,13 +107,32 @@ class Catalog:
             self.previews, self.library, self.options = previews, library, options
 
     async def rescan(self) -> None:
-        """Lets LoRA Manager Plus look for new files first; _manager() waits until it has."""
+        """Lets the LoRA manager look for new files first. LoRA Manager Plus answers at once; _manager() waits until it has."""
+        plus, _ = await self._plus()
+
         async def one(kind: str) -> None:
-            try:
-                await self.comfy.post(f"{MANAGER}scan", {"category": kind}, {"X-LMP": "1"})
-            except ComfyError:
-                pass     # it is optional; the file lists are read from ComfyUI itself
+            with suppress(ComfyError):       # both are optional; the file lists are read from ComfyUI itself
+                if plus == "ok":
+                    await self.comfy.post(f"{MANAGER}scan", {"category": kind}, {"X-LMP": "1"})
+                elif await self._old_state(OLD_KIND[kind]) == "complete":       # its first scan writes files: that is for its own page to start
+                    await self.comfy.get(f"{OLDER}{OLD_KIND[kind]}/scan", 120)
         await asyncio.gather(one("loras"), one("diffusion_models"))
+
+    async def _plus(self) -> tuple[str, bool]:
+        """Is LoRA Manager Plus there ("ok", "login", "none"), and has it a password?"""
+        try:
+            answer = await self.comfy.get(f"{MANAGER}config")
+            locked = answer["access"] == "login"
+            return "login" if locked else "ok", locked or bool(answer.get("has_password"))
+        except (ComfyError, KeyError, TypeError, AttributeError):
+            return "none", False
+
+    async def _old_state(self, kind: str) -> str:
+        """"complete", "initializing" or "awaiting_first_scan". Versions that cannot tell count as complete."""
+        try:
+            return (await self.comfy.get(f"{OLDER}init-status?page={kind}"))["status"]
+        except (ComfyError, KeyError, TypeError):
+            return "complete"
 
     async def _library(self) -> dict[str, Any]:
         try:
@@ -106,8 +140,15 @@ class Catalog:
         except Exception:
             return {}
 
+    async def _details(self, kind: str, wait: float, plus: str) -> tuple[str, dict[str, dict[str, Any]]]:
+        """A LoRA manager is optional: without one the page has no preview pictures and no trigger words."""
+        answer = await self._manager(kind, wait) if plus == "ok" else (plus, {})
+        if answer[0] in ("none", "login"):
+            answer = await self._older(OLD_KIND[kind], wait) or answer
+        return answer
+
     async def _manager(self, kind: str, wait: float) -> tuple[str, dict[str, dict[str, Any]]]:
-        """LoRA Manager Plus is optional: without it the page has no preview pictures and no trigger words."""
+        """What LoRA Manager Plus knows, by file name with folder."""
         found: dict[str, dict[str, Any]] = {}
         page = pages = 1
         state = "ok"
@@ -124,28 +165,51 @@ class Catalog:
                 pages = answer["pages"]
                 for item in answer["items"]:
                     name = norm(f"{item['folder']}/{item['file_name']}".lstrip("/"))
-                    if name not in found or item["root_index"] < found[name]["root_index"]:       # ComfyUI takes the first folder, too
-                        found[name] = item
+                    if name in found and item["root_index"] >= found[name]["root"]:       # ComfyUI takes the first folder, too
+                        continue
+                    preview = item.get("preview") or {}
+                    picture = preview.get("full_url" if preview.get("type") == "video" else "url")       # a small still picture, but a video plays on the page
+                    found[name] = {"root": item["root_index"], "title": "" if item.get("title") == item["name"] else item.get("title"), "base": item.get("base_model"),
+                                   "words": item.get("trigger_words"), "adult": item.get("nsfw_level"), "picture": MANAGER + picture if picture else ""}
                 page += 1
         except ComfyError as error:
             return "login" if error.status == 401 else "none", {}
-        except (KeyError, TypeError, ValueError):      # another program answers there
+        except (KeyError, TypeError, ValueError, AttributeError):      # another program answers there
             return "none", {}
         return state, found
 
+    async def _older(self, kind: str, wait: float) -> tuple[str, dict[str, dict[str, Any]]] | None:
+        """The same from ComfyUI-Lora-Manager. None: it is not there."""
+        found: dict[str, dict[str, Any]] = {}
+        page = pages = 1
+        until = time.monotonic() + wait
+        try:
+            while (state := await self._old_state(kind)) == "initializing" and time.monotonic() < until:
+                await asyncio.sleep(.25)
+            while page <= pages:
+                answer = await self.comfy.get(f"{OLDER}{kind}/list?page={page}&page_size=100")
+                pages = answer["total_pages"]
+                for item in answer["items"]:
+                    picture = item.get("preview_url") or ""
+                    file = re.split(r"[\\/]", item["file_path"])[-1]
+                    found.setdefault(norm(f"{item.get('folder') or ''}/{file}".lstrip("/")), {
+                        "title": item.get("model_name"), "base": "" if item.get("base_model") == "Unknown" else item.get("base_model"),
+                        "words": (item.get("civitai") or {}).get("trainedWords"), "adult": item.get("preview_nsfw_level"),
+                        "picture": picture if picture.startswith(OLDER + "previews") else ""})
+                page += 1
+        except (ComfyError, KeyError, TypeError, ValueError, AttributeError):
+            return None
+        return "busy" if state in ("initializing", "awaiting_first_scan") else "old", found
+
     @staticmethod
-    def _entry(kind: str, name: str, details: dict[str, dict[str, Any]], previews: dict[str, str]) -> dict[str, Any]:
+    def _entry(name: str, details: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], str]:
+        """What the page is told about a file, and where its picture is."""
         item = details.get(norm(name))
         if item is None:       # a file that two paths lead to is listed under one of them only
             same = [v for k, v in details.items() if k.rsplit("/", 1)[-1] == norm(name).rsplit("/", 1)[-1]]
             item = same[0] if len(same) == 1 else {}
-        preview = item.get("preview") or {}
-        picture = preview.get("full_url" if preview.get("type") == "video" else "url")       # a small still picture, but a video plays on the page
-        if picture:
-            previews[kind + name] = MANAGER + picture
+        picture = item.get("picture") or ""
         folder = re.split(r"[\\/]", name)[:-1]
-        title = item.get("title")
-        return {"name": name, "label": label(name), "title": title if title and title != item["name"] else label(name), "folder": "/".join(folder),
-                "base": item.get("base_model") or "",
-                "words": [w.strip().strip(",") for w in item.get("trigger_words") or [] if w and w.strip()],
-                "preview": bool(picture), "adult": (item.get("nsfw_level") or 0) >= ADULT}
+        return {"name": name, "label": label(name), "title": item.get("title") or label(name), "folder": "/".join(folder), "base": item.get("base") or "",
+                "words": [w.strip().strip(",") for w in item.get("words") or [] if w and w.strip()],
+                "preview": bool(picture), "adult": (item.get("adult") or 0) >= ADULT}, picture

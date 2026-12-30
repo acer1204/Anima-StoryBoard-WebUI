@@ -1,5 +1,12 @@
 # 更新紀錄
 
+## v1.14.00（2026-12-30）
+
+- 「LoRA 管理」（ComfyUI-CivitAI-Manager-Plus）設了密碼也能用：在「設定」頁登入一次，預覽圖和觸發詞就讀得到。密碼不會存下來，90 天後再登入一次。只能在執行本程式的電腦上登入。
+- 也支援舊的 ComfyUI-Lora-Manager：沒有裝新外掛，或新外掛還沒登入時，會自動改用它。
+- 登入失效時，「LoRA」頁會提示，按一下就能到登入的地方。
+- 沒有列在清單上的檔案，預覽圖也不再提供給別人。
+
 ## v1.13.00（2026-12-30）
 
 - LoRA 和模型的預覽圖、名稱、觸發詞改由 [ComfyUI-CivitAI-Manager-Plus](https://github.com/acer1204/ComfyUI-CivitAI-Manager-Plus) 提供，不再使用 ComfyUI-Lora-Manager。以前的資料會直接沿用。
