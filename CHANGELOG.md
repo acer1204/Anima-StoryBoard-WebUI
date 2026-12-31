@@ -1,5 +1,9 @@
 # 更新紀錄
 
+## v1.15.01（2027-01-01）
+
+- 改用 ComfyUI 現在的 `/api` 網址。ComfyUI 視窗不再因為本程式出現「called without the /api prefix」的警告，以後它拿掉舊網址時也能繼續用。操作和設定都不變。
+
 ## v1.15.00（2026-12-31）
 
 - `checkpoints` 和 `diffusion_models` 兩個資料夾的 Anima 模型都會列出，也都能生成。CivitAI 把有些 Anima 模型歸類為 Checkpoint，下載後會放在 `checkpoints`，以前選不到。同一個檔案放哪邊，載入的模型都一樣。

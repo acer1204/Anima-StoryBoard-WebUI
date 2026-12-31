@@ -15,6 +15,8 @@ import aiohttp
 
 NO_ADDRESS = "還沒設定 ComfyUI 的位址。請到「設定」頁最上面的「ComfyUI 連線」填上。"
 
+API = "/api"
+SOCKET = "/ws"             # the only one that ComfyUI keeps outside of /api
 MANAGER = "/api/lmp/"      # LoRA Manager Plus, the node pack ComfyUI-CivitAI-Manager-Plus
 
 
@@ -41,6 +43,11 @@ def address(text: Any) -> str:
     if host == "0.0.0.0":       # ComfyUI shows this for "all addresses"; one cannot connect to it
         host = "127.0.0.1"
     return f"{parts.scheme}://{f'[{host}]' if ':' in host else host}{f':{port}' if port else ''}{parts.path.rstrip('/')}"
+
+
+def route(path: str) -> str:
+    """Where ComfyUI serves this: everything is below /api, also what node packs add. The short paths are deprecated."""
+    return path if path == SOCKET or path.startswith(API + "/") else API + path
 
 
 def explain(body: Any) -> str:
@@ -73,6 +80,11 @@ class Comfy:
         if self.session:
             await self.session.close()
 
+    def at(self, path: str, url: str = "") -> str:
+        """The whole address. Every request gets it from here. An address that was entered with /api at its end works too."""
+        base, path = url or self.url, route(path)
+        return (base if path == SOCKET else base.removesuffix(API)) + path
+
     def signed(self, path: str) -> dict[str, Any]:
         """The login goes to LoRA Manager Plus of the ComfyUI it came from, nowhere else."""
         cookie = self.logins.get(self.url) if path.startswith(MANAGER) else None
@@ -82,7 +94,7 @@ class Comfy:
         """Exchanges the password of LoRA Manager Plus for its cookie. The password itself is not kept."""
         self.need()
         try:
-            async with self.session.post(f"{self.url}{MANAGER}access/login", json={"password": password}, headers={"X-LMP": "1"}, allow_redirects=False) as r:
+            async with self.session.post(self.at(f"{MANAGER}access/login"), json={"password": password}, headers={"X-LMP": "1"}, allow_redirects=False) as r:
                 try:
                     data = json.loads(await r.text())
                 except ValueError:
@@ -109,7 +121,7 @@ class Comfy:
     async def probe(self, url: str) -> dict[str, Any]:
         """Asks a ComfyUI at any address who it is."""
         try:
-            async with self.session.get(url + "/system_stats", timeout=aiohttp.ClientTimeout(total=8, connect=4), allow_redirects=False) as r:
+            async with self.session.get(self.at("/system_stats", url), timeout=aiohttp.ClientTimeout(total=8, connect=4), allow_redirects=False) as r:
                 data = await r.json(content_type=None) if r.status == 200 else None
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             raise ComfyError("連不到這個位址。請確認 ComfyUI 已經啟動，位址和連接埠沒有打錯。") from error
@@ -122,7 +134,7 @@ class Comfy:
     async def get(self, path: str, seconds: float = 30, url: str = "") -> Any:
         self.need(url)
         try:
-            async with self.session.get((url or self.url) + path, timeout=aiohttp.ClientTimeout(total=seconds, connect=4), **({} if url else self.signed(path))) as r:
+            async with self.session.get(self.at(path, url), timeout=aiohttp.ClientTimeout(total=seconds, connect=4), **({} if url else self.signed(path))) as r:
                 if r.status != 200:
                     raise ComfyError(f"ComfyUI 回應 {r.status}", r.status)
                 return await r.json(content_type=None)
@@ -139,7 +151,7 @@ class Comfy:
         self.need()
         signed = self.signed(path)
         try:
-            async with self.session.post(self.url + path, json=body, **{**signed, "headers": {**(headers or {}), **signed.get("headers", {})}}) as r:
+            async with self.session.post(self.at(path), json=body, **{**signed, "headers": {**(headers or {}), **signed.get("headers", {})}}) as r:
                 text = await r.text()
                 try:
                     data = json.loads(text) if text else {}
@@ -160,7 +172,7 @@ class Comfy:
         if place == "input":   # there the name is made from the content; elsewhere ComfyUI picks a free name
             form.add_field("overwrite", "true")
         try:
-            async with self.session.post(self.url + "/upload/image", data=form) as r:
+            async with self.session.post(self.at("/upload/image"), data=form) as r:
                 if r.status != 200:
                     raise ComfyError(f"圖片傳不進 ComfyUI（{r.status}）")
                 answer = await r.json(content_type=None)
@@ -171,7 +183,7 @@ class Comfy:
     async def fetch(self, path: str, params: dict[str, str] | None = None) -> tuple[bytes, str]:
         self.need()
         try:
-            async with self.session.get(self.url + path, params=params, **self.signed(path)) as r:
+            async with self.session.get(self.at(path), params=params, **self.signed(path)) as r:
                 if r.status != 200:
                     raise ComfyError("找不到這個檔案，可能已被移走或刪除。", r.status)
                 return await r.read(), r.content_type
@@ -182,7 +194,7 @@ class Comfy:
         """Keeps the websocket open until the program ends or gets another address."""
         while self.url:
             try:
-                async with self.session.ws_connect(f"{self.url}/ws?clientId={self.client_id}", heartbeat=30,
+                async with self.session.ws_connect(f"{self.at(SOCKET)}?clientId={self.client_id}", heartbeat=30,
                                                    max_msg_size=64 << 20) as ws:
                     self.online = True
                     await self.on_event("online", True)

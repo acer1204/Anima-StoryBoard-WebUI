@@ -722,6 +722,76 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError, msg=text):
                 address(text)
 
+    def test_routes(self):
+        """Every request goes to ComfyUI's /api, only the websocket does not; the login only to LoRA Manager Plus."""
+        import aiohttp
+        from aiohttp import web
+        from darkarts.comfy import Comfy, ComfyError
+        seen, events = [], []
+
+        async def handle(request):
+            seen.append((request.method, request.path_qs, request.headers.get("Cookie")))
+            if request.path.endswith("/ws"):
+                ws = web.WebSocketResponse()
+                await ws.prepare(request)
+                await ws.send_json({"type": "status", "data": {"a": 1}})
+                await ws.close()
+                return ws
+            if request.path.endswith("/prompt"):
+                return web.json_response({"error": {"message": "no outputs"}}, status=400)
+            return web.json_response({"system": {}, "name": "a.png"})
+
+        async def run():
+            app = web.Application()
+            app.router.add_route("*", "/{path:.*}", handle)
+            runner = web.AppRunner(app, shutdown_timeout=1)
+            await runner.setup()
+            site = web.TCPSite(runner, "127.0.0.1", 0)
+            await site.start()
+            url = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+            told = asyncio.Event()
+
+            async def on_event(kind, data):
+                events.append((kind, data))
+                if kind == "status":
+                    told.set()
+            for base_url, before, socket in ((url, "", "/ws"), (url + "/comfy", "/comfy", "/comfy/ws"), (url + "/api", "", "/api/ws")):       # the second one is behind a proxy
+                seen.clear()
+                comfy = Comfy(base_url, on_event)
+                comfy.logins = {base_url: "lmp_session_1=t1"}
+                await comfy.start()
+                await comfy.probe(base_url)
+                await comfy.get("/queue")
+                await comfy.get("/object_info/LoraLoader", 10, base_url)
+                await comfy.get("/dasiwa/wildcard-preset-prompt-builder/library")
+                await comfy.get("/api/lm/init-status?page=loras")
+                await comfy.get("/api/lmp/config")
+                await comfy.get("/api/lmp/config", 10, base_url)       # an address that is only being tried
+                await comfy.post("/interrupt", {"prompt_id": "x"})
+                await comfy.post("/api/lmp/scan", {"category": "loras"}, {"X-LMP": "1"})
+                with self.assertRaisesRegex(ComfyError, "no outputs"):       # ComfyUI's own reason is still shown
+                    await comfy.post("/prompt", {})
+                await comfy.upload(b"x", "a.png", "image/png")
+                await comfy.fetch("/view", {"filename": "a.png", "type": "input"})
+                await comfy.fetch("/api/lmp/models/c/preview?v=1")
+                told.clear()
+                task = asyncio.create_task(comfy.listen())
+                await asyncio.wait_for(told.wait(), 5)
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                await comfy.close()
+                login = "lmp_session_1=t1"
+                self.assertEqual(seen[:-1], [(method, before + path, cookie) for method, path, cookie in (
+                    ("GET", "/api/system_stats", None), ("GET", "/api/queue", None), ("GET", "/api/object_info/LoraLoader", None),
+                    ("GET", "/api/dasiwa/wildcard-preset-prompt-builder/library", None), ("GET", "/api/lm/init-status?page=loras", None),
+                    ("GET", "/api/lmp/config", login), ("GET", "/api/lmp/config", None), ("POST", "/api/interrupt", None), ("POST", "/api/lmp/scan", login),
+                    ("POST", "/api/prompt", None), ("POST", "/api/upload/image", None), ("GET", "/api/view?filename=a.png&type=input", None),
+                    ("GET", "/api/lmp/models/c/preview?v=1", login))])
+                self.assertEqual(seen[-1], ("GET", f"{socket}?clientId={comfy.client_id}", None))
+            await runner.cleanup()
+        asyncio.run(run())
+        self.assertIn(("status", {"a": 1}), events)
+
     def test_manager_login(self):
         """LoRA Manager Plus with a password: its cookie is kept, the password is not, and no other address gets either."""
         import aiohttp
@@ -735,7 +805,7 @@ class Checks(unittest.TestCase):
             async def handle(request):
                 path = request.path
                 seen.append((request.host, path, request.headers.get("Cookie")))
-                if path == "/system_stats":
+                if path == "/api/system_stats":
                     return web.json_response({"system": {}})
                 if path == "/ws":
                     ws = web.WebSocketResponse()
@@ -743,10 +813,10 @@ class Checks(unittest.TestCase):
                     async for _ in ws:
                         pass
                     return ws
-                if path == "/object_info/LoraLoader":
+                if path == "/api/object_info/LoraLoader":
                     return web.json_response({"LoraLoader": {"input": {"required": {"lora_name": [["misc\\c.safetensors", "misc\\krea.safetensors"]]}}}})
                 if not path.startswith("/api/lmp/"):
-                    return web.json_response({}, status=200 if path.startswith("/object_info/") else 404)
+                    return web.json_response({}, status=200 if path.startswith("/api/object_info/") else 404)
                 if path == "/api/lmp/access/login":
                     if (await request.json())["password"] != password or request.headers.get("X-LMP") != "1":
                         return web.json_response({"ok": False, "error": "wrong_password", "params": {}}, status=403)
@@ -827,6 +897,7 @@ class Checks(unittest.TestCase):
                 self.assertTrue((await ask("/api/connection", {"url": first, "anyway": True}))[1]["saved"])
                 self.assertEqual((await state())[:2], ("ok", True))
                 self.assertFalse([s for s in seen if s[2] and (s[0] == second.removeprefix("http://") or not s[1].startswith("/api/lmp/"))])
+                self.assertEqual({s[1] for s in seen if not s[1].startswith("/api/")}, {"/ws"})       # the short paths are deprecated
                 # the login has ended
                 async with web_page.ws_connect(page + "/ws") as ws:
                     while (await ws.receive_json(timeout=5))["type"] != "hello":
@@ -861,7 +932,7 @@ class Checks(unittest.TestCase):
 
         async def handle(request):
             path = request.path
-            if path.startswith("/object_info/") and not lists:
+            if path.startswith("/api/object_info/") and not lists:
                 return web.Response(status=503)
             if path == "/ws":
                 ws = web.WebSocketResponse()
@@ -869,10 +940,10 @@ class Checks(unittest.TestCase):
                 async for _ in ws:
                     pass
                 return ws
-            if path == "/object_info/LoraLoader":
+            if path == "/api/object_info/LoraLoader":
                 return web.json_response({"LoraLoader": {"input": {"required": {"lora_name": [["misc\\c.safetensors"]]}}}})
             if not path.startswith("/api/lmp/"):
-                return web.json_response({}, status=200 if path.startswith("/object_info/") else 404)
+                return web.json_response({}, status=200 if path.startswith("/api/object_info/") else 404)
             if not ready:
                 return web.Response(status=503)
             if path == "/api/lmp/config":
@@ -934,7 +1005,7 @@ class Checks(unittest.TestCase):
                     pass
                 return ws
             app = web.Application()
-            app.add_routes([web.get("/system_stats", stats), web.get("/object_info/{node}", info), web.get("/ws", socket)])
+            app.add_routes([web.get("/api/system_stats", stats), web.get("/api/object_info/{node}", info), web.get("/ws", socket)])
             return app
 
         async def run(folder):
